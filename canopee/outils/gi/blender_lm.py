@@ -237,18 +237,121 @@ def main():
     w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 1
 
     # --- dépliage
+    # Architecture plane (murs, plafonds, sols) : dépliage maison. Tous les triangles d'un même plan et d'un même
+    # maillage, proches les uns des autres, forment UNE carte rectangulaire à l'échelle (mètres → texels) : un mur
+    # entier est continu dans la texture, même s'il est fait de dizaines de pans de cloison (le dépliage automatique
+    # en faisait un îlot par pan : rectangles visibles sur les murs unis, ombres en escalier). Les faces enfouies
+    # (tranche d'un pan plaquée contre le voisin) n'ont pas de carte : elles reprennent la lumière du mur voisin.
+    # Le reste (meubles, plinthes, tapis…) garde le dépliage automatique, rangé dans le bas de la texture.
+    from mathutils.bvhtree import BVHTree
+    from mathutils import Vector
+    ARCH = re.compile(r':(wall|ceil|parquet|tile|concrete)$'); ARCH_F = float(os.environ.get('LM_ARCH', 0.74)); PAD = 10
+    REST = int(math.sqrt(1 - ARCH_F) * SIZE)        # le reste occupe un carré en bas à gauche ; l'architecture, le L autour
+    tco = np.concatenate(lm_co).astype(np.float64); ttri = np.concatenate(lm_tri); tmi = np.concatenate(lm_mi)
+    is_arch_mesh = np.array([bool(ARCH.search(e['name'])) for e in index])
+    P0, P1, P2 = tco[ttri[:, 0]], tco[ttri[:, 1]], tco[ttri[:, 2]]
+    Nn = np.cross(P1 - P0, P2 - P0); ln = np.linalg.norm(Nn, axis=1); Nn /= np.maximum(ln, 1e-20)[:, None]
+    ax = np.argmax(np.abs(Nn), axis=1); flat_ = (np.abs(Nn[np.arange(nT), ax]) > 0.999) & (ln > 1e-10)
+    arch = is_arch_mesh[tmi] & flat_
+    ai = np.flatnonzero(arch)
+    bvh = BVHTree.FromPolygons([tuple(v) for v in tco], [tuple(int(x) for x in t) for t in ttri[ai]])
+    hidden = np.zeros(nT, bool)
+    # enfouie : en quatre points (centre et près de chaque sommet), une autre face d'architecture, tournée vers elle, à
+    # moins de 3 mm. Un seul point dégagé suffit à la garder (un pan de mur à moitié masqué par une retombée était
+    # pris pour enfoui, et sortait en triangles noirs).
+    def covered(q, n_, t):
+        for _, hn, hi_, _d in bvh.find_nearest_range(Vector(q + n_ * 1e-3), 0.003):
+            if ai[hi_] != t and hn.dot(Vector(n_)) < -0.9: return True
+        return False
+    for t in ai:
+        c = (P0[t] + P1[t] + P2[t]) / 3; n_ = Nn[t]
+        hidden[t] = all(covered(q, n_, t) for q in (c, c + (P0[t] - c) * 0.85, c + (P1[t] - c) * 0.85, c + (P2[t] - c) * 0.85))
+    vis = arch & ~hidden; vi = np.flatnonzero(vis)
+    sg = np.sign(Nn[vi, ax[vi]]).astype(np.int64); pc = np.round(P0[vi, ax[vi]] / 0.002).astype(np.int64)
+    keys = np.stack([tmi[vi], ax[vi], sg, pc], axis=1); _, kinv = np.unique(keys, axis=0, return_inverse=True); kinv = kinv.reshape(-1)
+    charts = []                                    # (triangles, axe a, axe b, a0, b0, largeur a, largeur b)
+    def split(tr, lo, hi):                         # coupe là où le plan est vide sur plus de 25 cm
+        o = np.argsort(lo); out = []; cur = [o[0]]; top = hi[o[0]]
+        for k in o[1:]:
+            if lo[k] > top + 0.25: out.append(tr[cur]); cur = [k]; top = hi[k]
+            else: cur.append(k); top = max(top, hi[k])
+        out.append(tr[cur]); return out
+    for g in range(kinv.max() + 1):
+        tr = vi[kinv == g]; a_, b_ = [c for c in range(3) if c != ax[tr[0]]]
+        ext = lambda T, c: (np.minimum(np.minimum(P0[T, c], P1[T, c]), P2[T, c]), np.maximum(np.maximum(P0[T, c], P1[T, c]), P2[T, c]))
+        for ta in split(tr, *ext(tr, a_)):
+            for tb in split(ta, *ext(ta, b_)):
+                la, ha = ext(tb, a_); lb, hb = ext(tb, b_)
+                charts.append((tb, a_, b_, float(la.min()), float(lb.min()), float(ha.max() - la.min()), float(hb.max() - lb.min())))
+    def pack(d):                                   # rangement « ligne d'horizon » : chaque carte au point le plus bas possible
+        W_ = SIZE - 2 * PAD
+        sky = np.full(W_, PAD, dtype=np.int32); sky[:REST + PAD] = REST + PAD; pl = []
+        dims = [(max(1, math.ceil(c[5] * d)) + PAD, max(1, math.ceil(c[6] * d)) + PAD) for c in charts]
+        for k in sorted(range(len(charts)), key=lambda k: (-min(dims[k]), -max(dims[k]))):
+            w, h = dims[k]; rot = w < h
+            if rot: w, h = h, w                    # grand côté à l'horizontale
+            if w > W_: return None
+            xs = np.unique(np.concatenate([[0], np.flatnonzero(np.diff(sky)) + 1])); xs = xs[xs + w <= W_]
+            if not len(xs): xs = np.array([0])
+            ys = np.array([sky[x:x + w].max() for x in xs]); b = int(np.argmin(ys)); x = int(xs[b]); y = int(ys[b])
+            if y + h > SIZE - PAD: return None
+            sky[x:x + w] = y + h; pl.append((k, x + PAD, y, rot))
+        return pl
+    lo_d, hi_d = 20.0, 200.0
+    for _ in range(12):
+        md = (lo_d + hi_d) / 2
+        if pack(md) is None: hi_d = md
+        else: lo_d = md
+    DENS = lo_d; placed = pack(DENS)
+    log('surface des cartes : %.0f m², remplissage %.0f %%' % (sum(c[5] * c[6] for c in charts), 100 * sum(c[5] * c[6] for c in charts) * DENS * DENS / (ARCH_F * SIZE * SIZE)))
+    log('architecture : %d triangles visibles en %d cartes, %d faces enfouies ; %.0f texels par mètre (%.1f mm par texel)' % (len(vi), len(charts), int(hidden.sum()), DENS, 1000 / DENS))
+
+    # dépliage automatique du reste (faces non architecturales seulement), rangé dans tout le carré puis tassé en bas
     bpy.ops.object.select_all(action='DESELECT')
     target.select_set(True); bpy.context.view_layer.objects.active = target
     target.data.uv_layers.new(name='lm')
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_mode(type='FACE'); bpy.ops.mesh.select_all(action='DESELECT')
+    import bmesh
+    bm = bmesh.from_edit_mesh(target.data); bm.faces.ensure_lookup_table()
+    for f in bm.faces: f.select = not arch[f.index]; f.hide_set(bool(arch[f.index]))   # cachées : ignorées du dépliage et du rangement
+    bm.select_flush(True); bmesh.update_edit_mesh(target.data)
     bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
     log('dépliage fait')
     try: bpy.ops.uv.select_all(action='SELECT')
     except Exception: pass
-    bpy.ops.uv.pack_islands(rotate=True, margin_method='ADD', margin=3.0 / SIZE)
+    bpy.ops.uv.pack_islands(rotate=True, margin_method='ADD', margin=4.0 / REST)
+    bpy.ops.mesh.reveal(select=False)
     bpy.ops.object.mode_set(mode='OBJECT')
     assert len(target.data.polygons) == nT and len(target.data.loops) == nT * 3
-    uv = np.zeros(nT * 6, dtype=np.float32); target.data.uv_layers['lm'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
+    uv = np.zeros(nT * 6, dtype=np.float32); target.data.uv_layers['lm'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2).astype(np.float64)
+    na = np.repeat(~arch, 3)
+    log('reste : uv', uv[na].min(0), uv[na].max(0))
+    lo_, hi_ = uv[na].min(0), uv[na].max(0); sc_ = (REST - PAD) / SIZE / max(1e-6, float((hi_ - lo_).max()))
+    uv[na] = (uv[na] - lo_) * sc_ + PAD / 2 / SIZE          # carré du bas à gauche, à l'échelle (pas d'étirement)
+    # cartes d'architecture
+    for k, x, y, rot in placed:
+        tr, a_, b_, a0, b0, wa, wb = charts[k]
+        for c_, Pc in enumerate((P0, P1, P2)):
+            ua = (Pc[tr, a_] - a0) * DENS + PAD / 2; ub = (Pc[tr, b_] - b0) * DENS + PAD / 2
+            if rot: ua, ub = ub, ua
+            uv[tr * 3 + c_, 0] = (x + ua) / SIZE; uv[tr * 3 + c_, 1] = (y + ub) / SIZE
+    # faces enfouies : un seul point, pris sur une face visible qui partage un de leurs sommets
+    near = {}
+    for c_, Pc in enumerate((P0, P1, P2)):
+        q = np.round(Pc[vi] / 1e-3).astype(np.int64)
+        for row_, t in zip(map(tuple, q), vi): near.setdefault(row_, t * 3 + c_)
+    lost = 0; fallback = uv[vi[0] * 3].copy() if len(vi) else np.array([0.5, 0.9])
+    for t in np.flatnonzero(arch & hidden):
+        src = None
+        for Pc in (P0, P1, P2):
+            src = near.get(tuple(np.round(Pc[t] / 1e-3).astype(np.int64)))
+            if src is not None: break
+        if src is None:                             # pas de sommet commun : face visible la plus proche
+            lost += 1; c = (P0[t] + P1[t] + P2[t]) / 3; src = int(vi[np.argmin(((P0[vi] - c) ** 2).sum(1))]) * 3
+        uv[t * 3:t * 3 + 3] = uv[src]
+    if lost: log('faces enfouies rattachées à la face visible la plus proche :', lost)
+    uv = uv.astype(np.float32)
+    target.data.uv_layers['lm'].data.foreach_set('uv', uv.ravel()); target.data.update()
     log('îlots rangés ; uv', uv.min(0), uv.max(0))
 
     # --- Cycles
@@ -266,7 +369,7 @@ def main():
     try: cy.use_denoising = True; cy.denoiser = 'OPENIMAGEDENOISE'
     except Exception as ex: log('débruitage :', ex)
     scene.render.bake.use_pass_direct = True; scene.render.bake.use_pass_indirect = True; scene.render.bake.use_pass_color = False
-    scene.render.bake.margin = 6; scene.render.bake.margin_type = 'EXTEND'; scene.render.bake.use_clear = True
+    scene.render.bake.margin = 5; scene.render.bake.margin_type = 'EXTEND'; scene.render.bake.use_clear = True
     scene.render.bake.target = 'IMAGE_TEXTURES'
     px = np.zeros(SIZE * SIZE * 4, dtype=np.float32)
     def grab(): img.pixels.foreach_get(px); return px.reshape(SIZE, SIZE, 4)
@@ -304,14 +407,31 @@ def main():
     so = bpy.data.objects.new('soleil', sd); scene.collection.objects.link(so)
     so.rotation_euler = Vector(SUN_DIR).to_track_quat('Z', 'Y').to_euler(); so.hide_render = True
     sky = w.node_tree.nodes['Background'].inputs[1]
+    # Pièces sans fenêtre (salles d'eau, entrée, dégagement) : plafonnier allumé, comme dans un vrai logement — sans lui
+    # elles sortaient presque noires de jour. Il compte dans la passe « ciel » (éteint pendant la passe du soleil) ; sa
+    # teinte compense celle que la maquette applique au ciel, pour un blanc chaud.
+    lamps = []
+    for r in meta.get('rooms', []):
+        m_ = re.match(r"^(Salle|WC)|^(Entr|D[ée]gagement)", r['name'])
+        if not m_ or len(r['poly']) < 3: continue
+        xs = [q[0] for q in r['poly']]; zs = [q[1] for q in r['poly']]; cx = (min(xs) + max(xs)) / 2; cz = (min(zs) + max(zs)) / 2
+        area_ = (max(xs) - min(xs)) * (max(zs) - min(zs))
+        ld = bpy.data.lights.new('plafonnier', 'AREA'); ld.shape = 'DISK'; ld.size = 0.5
+        ld.energy = float(os.environ.get('LM_LAMP', 0.3)) * area_ * (1.0 if m_.group(1) else 0.55)
+        ld.color = (1.0, 0.84, 0.66)
+        lo = bpy.data.objects.new('plafonnier', ld); scene.collection.objects.link(lo); lo.location = (cx, -cz, meta['floorY'] + 2.36)
+        lamps.append(lo)
+    log('plafonniers :', len(lamps))
+    def lamps_on(on):
+        for lo in lamps: lo.hide_render = not on
     log('ciel :', SIZE, 'px,', SAMPLES, 'échantillons…')
     g, A0v = bake('DIFFUSE'); A0 = g[:, :, :3].copy(); cov = g[:, :, 3] > 0.5
     # rebonds du soleil seuls (le soleil direct reste calculé en temps réel par la maquette, avec ses ombres)
-    sky.default_value = 0; so.hide_render = False
+    sky.default_value = 0; so.hide_render = False; lamps_on(False)
     scene.render.bake.use_pass_direct = False
     log('rebonds du soleil…')
     g, B0v = bake('DIFFUSE'); B0 = g[:, :, :3].copy()
-    sky.default_value = 1; so.hide_render = True
+    sky.default_value = 1; so.hide_render = True; lamps_on(True)
     scene.render.bake.use_pass_direct = True
     # texels enfouis (bout de cloison dans un mur, sol sous un meuble posé…) : occlusion à très courte portée nulle.
     # Cycles les rend noirs ; ils reprennent la valeur de leurs voisins visibles (sinon traits sombres aux raccords).
@@ -344,7 +464,7 @@ def main():
         # rebonds du soleil : même collecte. Les surfaces vues renvoient le soleil qu'elles reçoivent en direct (calculé à
         # part, sans bruit) + les rebonds du premier calcul ; le soleil n'éclaire en direct que les occulteurs (liaison de
         # lumière), pour que le résultat ne contienne pas le soleil direct, laissé au temps réel.
-        sky.default_value = 0; so.hide_render = False
+        sky.default_value = 0; so.hide_render = False; lamps_on(False)
         scene.render.bake.use_pass_direct = True; scene.render.bake.use_pass_indirect = False; cy.samples = 256
         g, Sv = bake('DIFFUSE'); S = g[:, :, :3].copy(); S[~cov] = 0
         linked = False

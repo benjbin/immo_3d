@@ -120,6 +120,7 @@ export function createBuilding(THREE, M) {
     if (xf && !opt.world) g.applyMatrix4(xf);
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!opt.keepUV || !g.attributes.uv) boxUV(g, opt.uvScale || 1);
+    if (opt.uvFn) { const p = g.attributes.position, a = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const q = opt.uvFn(p.getX(i), p.getY(i), p.getZ(i)); a[i * 2] = q[0]; a[i * 2 + 1] = q[1]; } g.setAttribute('uv', new THREE.BufferAttribute(a, 2)); }
     g.clearGroups();
     const k = grp + '|' + key;
     if (!buckets.has(k)) buckets.set(k, []);
@@ -152,7 +153,7 @@ export function createBuilding(THREE, M) {
   }
 
   // Boîte aux 12 arêtes chanfreinées (extrusion d'un octogone biseauté)
-  function cbox(key, x0, x1, y0, y1, z0, z1, c = 0.012) {
+  function cbox(key, x0, x1, y0, y1, z0, z1, c = 0.012, opt) {
     const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0), d = Math.abs(z1 - z0);
     c = Math.min(c, w / 4, h / 4, d / 4);
     const hw = w / 2 - c, hh = h / 2 - c, e = 0.414 * c;
@@ -165,7 +166,7 @@ export function createBuilding(THREE, M) {
       bevelOffset: 0, bevelSegments: 1, steps: 1, curveSegments: 1,
     });
     g.translate((x0 + x1) / 2, (y0 + y1) / 2, Math.min(z0, z1) + c);
-    push(key, g);
+    push(key, g, opt);
   }
 
   // Boîte arrondie (coussins)
@@ -422,32 +423,75 @@ export function createBuilding(THREE, M) {
     const G1 = [X(-3.35), X(-0.65)], G2 = [X(-0.5), X(2.2)], DR = [X(2.35), X(3.45)], HG = 2.35;
     wall(F, 'cladding', OP[0], OP[1], 0, 2.4, 0.15, 0.25, [[G1[0], G1[1], 0, HG], [G2[0], G2[1], 0, HG], [DR[0], DR[1], 0, HG]]);
     // portes sectionnelles + cadres + serrures
+    // Vraies portes sectionnelles : quatre panneaux d'acier à arêtes pliées, rainure médiane, joints creux entre
+    // sections, joints brosse, poignée encastrée et serrure. Les UV restent sur l'aplat de la texture (ses rainures
+    // peintes ne tomberaient pas en face des vraies).
     for (const [a, b] of [G1, G2]) {
-      box('garageDoor', a + 0.04, b - 0.04, 0, HG - 0.04, 0.4 - 0.24, 0.4 - 0.17);
+      const x0 = a + 0.04, x1 = b - 0.04, Hd = HG - 0.04, zb = 0.4 - 0.24, zf = 0.4 - 0.17, zp = zf - 0.028;
+      const flat = { uvFn: (x, y) => [x, 0.22 + 0.06 * (y - Math.floor(y))] };
+      box('frameDark', x0, x1, 0, Hd, zb, zp - 0.006);                       // fond sombre visible dans les joints
+      const NS = 4, y00 = 0.035, sh = (Hd - y00) / NS;
+      for (let k = 0; k < NS; k++) {
+        const y0 = y00 + k * sh + 0.004, y1 = y00 + (k + 1) * sh - 0.004, ym = (y0 + y1) / 2;
+        cbox('garageDoor', x0 + 0.004, x1 - 0.004, y0, ym - 0.007, zp, zf, 0.007, flat);
+        cbox('garageDoor', x0 + 0.004, x1 - 0.004, ym + 0.007, y1, zp, zf, 0.007, flat);
+        box('garageDoor', x0 + 0.004, x1 - 0.004, ym - 0.008, ym + 0.008, zp, zf - 0.009, '', flat);   // rainure médiane peu profonde
+      }
+      // joints brosse latéraux et joint de linteau, bourrelet de seuil en caoutchouc
+      box('frameDark', x0, x0 + 0.018, 0, Hd, zf - 0.004, zf + 0.006);
+      box('frameDark', x1 - 0.018, x1, 0, Hd, zf - 0.004, zf + 0.006);
+      box('frameDark', x0, x1, Hd - 0.02, Hd, zf - 0.004, zf + 0.006);
+      cbox('frameDark', x0 + 0.004, x1 - 0.004, 0, y00, zp - 0.004, zf + 0.004, 0.008);
       fbox(F, 'frameDark', a, a + 0.04, 0, HG, 0.15, 0.2);
       fbox(F, 'frameDark', b - 0.04, b, 0, HG, 0.15, 0.2);
       fbox(F, 'frameDark', a + 0.04, b - 0.04, HG - 0.04, HG, 0.15, 0.2);
-      const m = (a + b) / 2;
-      fbox(F, 'metal', m - 0.035, m + 0.035, 1.0, 1.12, 0.155, 0.17);
-      // joint de seuil
-      fbox(F, 'frameDark', a + 0.04, b - 0.04, 0, 0.03, 0.16, 0.175);
+      // poignée encastrée (cuvette noire, barrette inox) et cylindre de serrure, sur le deuxième panneau
+      const m = (a + b) / 2, hy = y00 + sh * 1.5 + 0.11;
+      cbox('frameDark', m - 0.075, m + 0.075, hy - 0.045, hy + 0.045, zf - 0.002, zf + 0.007, 0.004);
+      box('frameDark', m - 0.06, m + 0.06, hy - 0.03, hy + 0.03, zf + 0.004, zf + 0.0075);
+      cbox('metal', m - 0.05, m + 0.05, hy - 0.008, hy + 0.008, zf + 0.012, zf + 0.026, 0.004);
+      box('metal', m - 0.045, m - 0.035, hy - 0.006, hy + 0.006, zf + 0.006, zf + 0.014);
+      box('metal', m + 0.035, m + 0.045, hy - 0.006, hy + 0.006, zf + 0.006, zf + 0.014);
+      { const g = new THREE.CylinderGeometry(0.016, 0.016, 0.008, 20); g.rotateX(Math.PI / 2); g.translate(m, hy - 0.2, zf + 0.004); push('metal', g); }
+      { const g = new THREE.CylinderGeometry(0.009, 0.009, 0.004, 14); g.rotateX(Math.PI / 2); g.translate(m, hy - 0.2, zf + 0.009); push('frameDark', g); }
     }
-    // porte d'entrée : vantail anthracite avec imposte vitrée verticale étroite
+    // Porte d'entrée en aluminium : dormant à feuillure et joint, vantail épais à arêtes pliées, filets inox
+    // incrustés, oculus vertical dans son cadre, barre de tirage sur entretoises, rosace et cylindre, seuil alu.
     const [d0, d1] = DR;
-    fbox(F, 'frameDark', d0, d0 + 0.05, 0, HG, 0.15, 0.21);
-    fbox(F, 'frameDark', d1 - 0.05, d1, 0, HG, 0.15, 0.21);
-    fbox(F, 'frameDark', d0 + 0.05, d1 - 0.05, HG - 0.05, HG, 0.15, 0.21);
-    const strip = [d0 + 0.2, d0 + 0.34, 0.3, 2.05];
-    wall(F, 'doorDark', d0 + 0.05, d1 - 0.05, 0, HG - 0.05, 0.17, 0.22, [strip]);
-    fbox(F, 'frameDark', strip[0] - 0.012, strip[0], strip[2], strip[3], 0.16, 0.2);
-    fbox(F, 'frameDark', strip[1], strip[1] + 0.012, strip[2], strip[3], 0.16, 0.2);
-    fquad(F, 'glass', strip[0], strip[1], strip[2], strip[3], 0.19);
+    const Zd = (d) => 0.4 - d, flatD = { uvFn: (x, y) => [x * 0.5, 0.5 + 0.02 * (y - Math.floor(y))] };   // aplat : la texture brossée striait le vantail
+    fbox(F, 'frameDark', d0, d0 + 0.06, 0, HG, 0.14, 0.22);
+    fbox(F, 'frameDark', d1 - 0.06, d1, 0, HG, 0.14, 0.22);
+    fbox(F, 'frameDark', d0 + 0.06, d1 - 0.06, HG - 0.06, HG, 0.14, 0.22);
+    const lx0 = d0 + 0.064, lx1 = d1 - 0.064, ly0 = 0.046, ly1 = HG - 0.064, zl0 = Zd(0.215), zl1 = Zd(0.165);
+    box('frameDark', d0 + 0.06, d1 - 0.06, 0, HG - 0.06, Zd(0.22), Zd(0.2));                     // joint de feuillure, sombre derrière le jeu du vantail
+    const strip = [lx0 + 0.16, lx0 + 0.27, 0.32, 2.02];
+    cbox('doorDark', lx0, strip[0], ly0, ly1, zl0, zl1, 0.005, flatD);
+    cbox('doorDark', strip[1], lx1, ly0, ly1, zl0, zl1, 0.005, flatD);
+    box('doorDark', strip[0], strip[1], ly0, strip[2], zl0, zl1 - 0.001, '', flatD);
+    box('doorDark', strip[0], strip[1], strip[3], ly1, zl0, zl1 - 0.001, '', flatD);
+    // oculus : cadre inox fin, vitrage en retrait
+    for (const [a, b, c, e] of [[strip[0], strip[0] + 0.008, strip[2], strip[3]], [strip[1] - 0.008, strip[1], strip[2], strip[3]], [strip[0], strip[1], strip[2], strip[2] + 0.008], [strip[0], strip[1], strip[3] - 0.008, strip[3]]]) box('metal', a, b, c, e, zl1 - 0.02, zl1 + 0.002);
+    fquad(F, 'glass', strip[0] + 0.008, strip[1] - 0.008, strip[2] + 0.008, strip[3] - 0.008, 0.18);
     imWindow(F, strip[0], strip[1], strip[2], strip[3], 0.198, { kind: 1, sill: 0.3, RH: 2.6, RD: 3.0, RW: 2.0 });
-    // poignée bâton inox verticale (deux entretoises)
-    const hx = d1 - 0.16;
-    fbox(F, 'metal', hx - 0.015, hx + 0.015, 0.55, 1.75, 0.1, 0.13);
-    fbox(F, 'metal', hx - 0.01, hx + 0.01, 0.7, 0.72, 0.13, 0.17);
-    fbox(F, 'metal', hx - 0.01, hx + 0.01, 1.58, 1.6, 0.13, 0.17);
+    // filets inox horizontaux incrustés (4 mm), entre l'oculus et le chant
+    for (const y of [0.52, 0.94, 1.36, 1.78]) box('metal', strip[1] + 0.07, lx1 - 0.012, y - 0.002, y + 0.002, zl1 - 0.004, zl1 + 0.0008);
+    // barre de tirage inox ronde (1,20 m) sur deux entretoises
+    const hx = lx1 - 0.13, zc = zl1 + 0.055;
+    { const g = new THREE.CylinderGeometry(0.016, 0.016, 1.2, 20); g.translate(hx, 1.15, zc); push('metal', g); }
+    for (const y of [0.72, 1.58]) { const g = new THREE.CylinderGeometry(0.009, 0.009, 0.055, 14); g.rotateX(Math.PI / 2); g.translate(hx, y, zl1 + 0.0275); push('metal', g); }
+    // rosace de sûreté et cylindre
+    { const g = new THREE.CylinderGeometry(0.027, 0.027, 0.009, 24); g.rotateX(Math.PI / 2); g.translate(hx + 0.065, 1.02, zl1 + 0.0045); push('metal', g); }
+    { const g = new THREE.CylinderGeometry(0.011, 0.011, 0.005, 16); g.rotateX(Math.PI / 2); g.translate(hx + 0.065, 1.02, zl1 + 0.011); push('frameDark', g); }
+    // seuil aluminium
+    box('metal', d0 + 0.06, d1 - 0.06, 0, 0.042, Zd(0.22), Zd(0.16));
+    // platine d'interphone sur le trumeau : inox brossé, caméra, grille de haut-parleur, bouton et porte-nom
+    { const ix = d1 + 0.2, iy = 1.26, zs = Zd(0.15);
+      cbox('metal', ix, ix + 0.11, iy, iy + 0.26, zs - 0.004, zs + 0.006, 0.003);
+      { const g = new THREE.CylinderGeometry(0.014, 0.014, 0.003, 20); g.rotateX(Math.PI / 2); g.translate(ix + 0.055, iy + 0.225, zs + 0.0065); push('frameDark', g); }
+      for (let k = 0; k < 5; k++) box('frameDark', ix + 0.025, ix + 0.085, iy + 0.14 + k * 0.012, iy + 0.145 + k * 0.012, zs + 0.004, zs + 0.0066);
+      box('slabWhite', ix + 0.02, ix + 0.09, iy + 0.075, iy + 0.105, zs + 0.004, zs + 0.0068);
+      { const g = new THREE.CylinderGeometry(0.012, 0.012, 0.006, 18); g.rotateX(Math.PI / 2); g.translate(ix + 0.055, iy + 0.04, zs + 0.007); push('frameDark', g); }
+    }
     // seuil pierre
     fbox(F, 'slabWhite', d0, d1, 0, 0.025, -0.06, 0.17);
     // applique au-dessus de l'entrée

@@ -481,26 +481,26 @@ body.immersive .dock .sun{display:block!important}
 <script type="importmap">{"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-  "../viewer.js":"../viewer.js?v=20261125a",
-  "../materials.js":"../materials.js?v=20261125a",
-  "../landscape.js":"../landscape.js?v=20261125a",
-  "../building.js":"../building.js?v=20261125a",
-  "../interiors.js":"../interiors.js?v=20261125a",
-  "../decor.js":"../decor.js?v=20261125a",
-  "../decortex.js":"../decortex.js?v=20261125a",
-  "../furniture.js":"../furniture.js?v=20261125a",
-  "../models.js":"../models.js?v=20261125a",
-  "../lots.js":"../lots.js?v=20261125a",
-  "../cars.js":"../cars.js?v=20261125a",
-  "../nav.js":"../nav.js?v=20261125a",
-  "../texpool.js":"../texpool.js?v=20261125a",
-  "../texcache.js":"../texcache.js?v=20261125a",
-  "./building.js":"./building.js?v=20261125a",
-  "./city.js":"./city.js?v=20261125a",
-  "./citymat.js":"./citymat.js?v=20261125a",
-  "./roads.js":"./roads.js?v=20261125a",
-  "./water.js":"./water.js?v=20261125a",
-  "./cityfar.js":"./cityfar.js?v=20261125a"}}</script>
+  "../viewer.js":"../viewer.js?v=20261201t",
+  "../materials.js":"../materials.js?v=20261201t",
+  "../landscape.js":"../landscape.js?v=20261201t",
+  "../building.js":"../building.js?v=20261201t",
+  "../interiors.js":"../interiors.js?v=20261201t",
+  "../decor.js":"../decor.js?v=20261201t",
+  "../decortex.js":"../decortex.js?v=20261201t",
+  "../furniture.js":"../furniture.js?v=20261201t",
+  "../models.js":"../models.js?v=20261201t",
+  "../lots.js":"../lots.js?v=20261201t",
+  "../cars.js":"../cars.js?v=20261201t",
+  "../nav.js":"../nav.js?v=20261201t",
+  "../texpool.js":"../texpool.js?v=20261201t",
+  "../texcache.js":"../texcache.js?v=20261201t",
+  "./building.js":"./building.js?v=20261201t",
+  "./city.js":"./city.js?v=20261201t",
+  "./citymat.js":"./citymat.js?v=20261201t",
+  "./roads.js":"./roads.js?v=20261201t",
+  "./water.js":"./water.js?v=20261201t",
+  "./cityfar.js":"./cityfar.js?v=20261201t"}}</script>
 </head>
 <body>
 <a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Ville : © contributeurs OpenStreetMap</a>
@@ -691,7 +691,9 @@ window.MAQUETTE = {
   building: './tour/building.js', landscape: './landscape.js', lots: false, nav: false,
   site: { lat: 43.6102, lon: 1.4539, facadeAz: 331 },   // parcelle de la tour Occitanie, Toulouse (axe +Z vers le NNO)
   far: 4000, maxDist: 900, nearScale: 0.01, targetRadius: 140, targetY: [0.5, 150], cursorY: 60, probeY: 45, maxPolar: Math.PI / 2 + 0.95, thumbs: '../../img/tour/',
-  look: { fog: 0.00042 },
+  // ambiance propre à la tour (réglages d'avant le calage Blender de la résidence)
+  toneMapping: 'aces',
+  look: { fog: 0.00042, sun: 0.95, hemi: 1.9, exposure: 1.05, greens: 1.3, lift: 0.55, warm: 0.6, contrast: 0.14, sat: 1.1, shadeWB: [1.02, 1.0, 0.98], skySat: 1.6, skyTint: [0.85, 0.96, 1.42] },
   views: [
     { id: 't01', t: "Vue d'ensemble", d: 'Une tour de verre de 150 m à Matabiau, entre la gare et le canal du Midi.', pos: [-150, 150, 330], tgt: [10, 60, 0], fov: 36, aspect: 4 / 3 },
     { id: 't02', t: 'Le jardin en spirale', d: 'Une faille de terrasses plantées qui fait le tour de la tour, du socle au sommet.', pos: [-88, 62, 88], tgt: [0, 62, 0], fov: 38, aspect: 4 / 3 },
@@ -707,6 +709,6 @@ window.MAQUETTE = {
 /* la tour n'a ni logements ni étages en coupe, ni balade à pied */
 #navMode, #tLots, #tAvail, #minimap, #floors, #lotsPanel, [data-pane="floors"], [data-pane="lotsPanel"] { display: none !important; }
 </style>
-<script type="module" src="../viewer.js?v=20261125a"></script>
+<script type="module" src="../viewer.js?v=20261201t"></script>
 </body>
 </html>

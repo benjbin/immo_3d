@@ -1342,13 +1342,28 @@ export function createDecor(THREE, P, ctx = {}) {
   }
   function showerHead(x, z, y = 2.15) { walk(() => { tube('black', [[x, y + 0.2, z - 0.35], [x, y + 0.2, z]], 0.01, WHITE, { seg: 2, rad: 8 }); cyl('black', 0.12, 0.12, 0.012, x, y + 0.19, z, WHITE, { seg: 32 }); cyl('black', 0.03, 0.03, 0.012, x, 1.05, z - 0.35, WHITE, { rx: Math.PI / 2, seg: 16 }); rbb('black', x - 0.05, x + 0.05, 0.95, 1.15, z - 0.35, z - 0.33, 0.01); }); }
   // carrelage zellige sur un mur : rectangle (x0..x1, y0..y1) au plan z (local), épaisseur 8 mm
-  function tileWall(x0, x1, y0, y1, z) { walk(() => box('zellige', x0, x1, y0, y1, z, z + 0.008, C(0xffffff))); }
+  // faïence des salles d'eau : grands carreaux de pierre claire (le scan du sol, 75 × 75), toute hauteur — les petits
+  // carreaux blancs à joints gris, posés jusqu'à 2,10 m seulement, faisaient décor de maquette
+  function tileWall(x0, x1, y0, y1, z) { walk(() => box('tile', x0, x1, y0, Math.max(y1, 2.496), z, z + 0.008, C(0xffffff))); }
+  // spot encastré au plafond (collerette blanche, diffuseur dépoli) : repère local (x, z), plafond à 2,50 m
+  function spotCeil(x, z) { walk(() => { cyl('lacquer', 0.044, 0.041, 0.006, x, 2.4935, z, C(0xf6f4f0), { seg: 32 }); cyl('ceramic', 0.03, 0.03, 0.003, x, 2.4915, z, C(0xfffaf0), { seg: 24 }); }); }
+  // caniveau de douche inox brossé (grille à fentes) au pied du mur z = 0 : centre x, sol fini à y
+  function showerDrain(x, y, L = 0.6) { walk(() => { box('steel', x - L / 2, x + L / 2, y, y + 0.003, 0.06, 0.13, C(0xb9bcc0)); for (let i = 0; i < 3; i++) box('black', x - L / 2 + 0.02, x + L / 2 - 0.02, y + 0.003, y + 0.0035, 0.075 + i * 0.018, 0.081 + i * 0.018, C(0x1c1c1c)); }); }
+  // tablette de douche en métal noir sur mur carrelé z = 0, flacons (shampoing grès, savon céramique à pompe)
+  function showerShelf(x, y, w = 0.32) {
+    walk(() => {
+      rbb('black', x - w / 2, x + w / 2, y, y + 0.006, 0.008, 0.115, 0.002); rbb('black', x - w / 2, x + w / 2, y + 0.006, y + 0.026, 0.109, 0.115, 0.002);
+      cyl('stoneware', 0.03, 0.028, 0.15, x - 0.07, y + 0.006, 0.06, C(0x8e6a4a), { seg: 20 }); cyl('black', 0.01, 0.01, 0.03, x - 0.07, y + 0.156, 0.06, WHITE, { seg: 10 });
+      cyl('ceramic', 0.027, 0.027, 0.12, x + 0.05, y + 0.006, 0.06, C(0xf3efe6), { seg: 20 }); cyl('black', 0.006, 0.006, 0.045, x + 0.05, y + 0.126, 0.06, WHITE, { seg: 8 }); box('black', x + 0.044, x + 0.056, y + 0.165, y + 0.173, 0.054, 0.1, WHITE);
+    });
+  }
 
 
   // baignoire encastrée : tablier en zellige, rebord en travertin, cuve émaillée (ouverte)
+  // (remplacée par FX.bathTub de furniture.js : c'est celle-là qui est affichée)
   function bathTub(L = 1.7, W = 0.75) {
     const h = 0.55, rim = 0.07;
-    box('zellige', -L / 2, L / 2, 0.06, h - 0.03, W / 2 - 0.01, W / 2, C(0xffffff));
+    walk(() => box('tile', -L / 2, L / 2, 0.06, h - 0.03, W / 2 - 0.01, W / 2, C(0xffffff)));   // tablier : même pierre que les murs (matière de la visite)
     box('lacquer', -L / 2, L / 2, 0, 0.06, -W / 2, W / 2 - 0.04, C(0x4a4744));
     for (const [x0, x1, z0, z1] of [[-L / 2, L / 2, -W / 2, -W / 2 + rim], [-L / 2, L / 2, W / 2 - rim, W / 2 + 0.01], [-L / 2, -L / 2 + rim, -W / 2 + rim, W / 2 - rim], [L / 2 - rim, L / 2, -W / 2 + rim, W / 2 - rim]]) box('travertine', x0, x1, h - 0.03, h, z0, z1, WHITE);
     const ix0 = -L / 2 + rim, ix1 = L / 2 - rim, iz0 = -W / 2 + rim, iz1 = W / 2 - rim, yb = 0.12, ce = C(0xf6f4ef);
@@ -1499,12 +1514,12 @@ export function createDecor(THREE, P, ctx = {}) {
     });
   }
   // paire de chaussures posée (baskets toile ou mocassins), centre (x, z), orientée ry
-  function shoes(x, z, ry = 0, kind = 0) {
+  function shoes(x, z, ry = 0, kind = 0, y0 = 0) {
     const col = C(kind ? 0x5a3e2c : 0xefebe3, 0.04), so = C(kind ? 0x2a2522 : 0xd9d2c4);
     for (const s of [-1, 1]) {
       const dx = s * 0.06, dz = s * 0.02, cs = Math.cos(ry), sn = Math.sin(ry), px = x + dx * cs + dz * sn, pz = z - dx * sn + dz * cs, rr = ry + s * 0.05;
-      rbb('ceramic', px - 0.047, px + 0.047, 0, 0.02, pz - 0.132, pz + 0.132, 0.008, so, { ry: rr });
-      sq(kind ? 'lacquer' : 'textile', 0.046, kind ? 0.03 : 0.04, 0.125, px, 0.018 + (kind ? 0.026 : 0.036), pz, col, { e1: 0.6, e2: 0.5, pinch: 0.2, nu: 18, nv: 8, ry: rr });
+      rbb('ceramic', px - 0.047, px + 0.047, y0, y0 + 0.02, pz - 0.132, pz + 0.132, 0.008, so, { ry: rr });
+      sq(kind ? 'lacquer' : 'textile', 0.046, kind ? 0.03 : 0.04, 0.125, px, y0 + 0.018 + (kind ? 0.026 : 0.036), pz, col, { e1: 0.6, e2: 0.5, pinch: 0.2, nu: 18, nv: 8, ry: rr });
     }
   }
 
@@ -1633,7 +1648,7 @@ export function createDecor(THREE, P, ctx = {}) {
     sofa, armchair, chair, barStool, coffeeTable, sideTable, roundTable, rectTable, tableDecor, sideboard, wardrobe, wallShelf, bench, desk, nightstand, bed,
     art, roundMirror, rectMirror, pegRail, sheers, drapes,
     baseRun, tallUnit, wallUnits, splash, island, counterDecor, dishes,
-    vanity, wc, towelRail, glassPanel, showerHead, tileWall, tallPlan,
+    vanity, wc, towelRail, glassPanel, showerHead, tileWall, spotCeil, showerDrain, showerShelf, tallPlan,
     model: (id, o, proxy) => P.model(id, o, proxy),
     put, seamLoop, fallOf,
   };
@@ -1711,11 +1726,11 @@ export function furnishUpper(THREE, P, D, o = {}) {
       D.coffeeTable({ w: lv === 3 ? 0.9 : 1.0, d: 0.56, h: 0.36, table: false });
     });
     // fauteuil : chêne et cuir noir (101, 302), fauteuil pivotant en cuir cognac (201)
-    at(4.05, -2.3, -2.88, () => lv === 2 ? M3('mid_century_lounge_chair', { h: 0.95 }, () => D.armchair(V.arm)) : M3('modern_arm_chair_01', { h: 0.9 }, () => D.armchair(V.arm)));
+    at(lv === 2 ? 3.72 : 4.05, lv === 2 ? -2.72 : -2.3, -2.88, () => lv === 2 ? M3('mid_century_lounge_chair', { h: 0.95 }, () => D.armchair(V.arm)) : M3('modern_arm_chair_01', { h: 0.9 }, () => D.armchair(V.arm)));
     at(5.2, -5.57, 0, () => D.floorLamp(0, 0));
     const plant = (k, x, z) => at(x, z, 0, () => plantK(k, 0, () => k === 'olive' ? D.oliveTree(0, 0, 1.8, 0xcfc6b8) : k === 'fig' || k === 'pp01' ? D.figTree(0, 0, 1.7, 0xd9cfbf) : D.snakePlant(0, 0, 0.95, 0xe7dfd1)));
     plant(V.plantBay, 5.12, -2.12);
-    plant(V.plantDining, -0.6, -1.88);
+    plant(V.plantDining, -0.6, -2.12);   // décollée du mur : le pot et le feuillage le traversaient
     face(3.6, -5.86, 0, V.artSofa);
     D.sheers(0.82, 1.45, -1.74, { r0: 0.8, r1: 5.2 });
     D.sheers(4.55, 5.18, -1.74, { r0: 0, r1: 0 });
@@ -1757,7 +1772,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
       D.island(1.3, 0.95, { front: 'oak', over: 0.25, top: 'stone' });
       D.fruitBowl(-0.25, 0.91, -0.1); M3(lv === 3 ? 'ceramic_vase_01' : 'ceramic_vase_02', { h: 0.28 }, () => D.vase(0.35, 0.91, -0.1, 0, 0xe8dfd0), { x: 0.35, y: 0.91, z: -0.1, collide: false }); D.branches(0.35, 0.91 + 0.26, -0.1, 0.5, 5);
     });
-    one(() => at(1.15, -5.2, 0, () => { for (const x of [-0.3, 0.3]) at(x, 0.62, PI, () => D.barStool({ seat: lv === 1 ? PAL.ink : lv === 3 ? PAL.rust : PAL.cognac })); }));
+    // tabourets de l'îlot retirés (demande du 30/11/2026)
     D.dome(0.82, -5.2, 1.68, 0.13, V.domes); D.dome(1.48, -5.2, 1.68, 0.13, V.domes);
 
     // --- chambre 1 / suite : lit face à la baie, banc, armoire, rideaux de lin, garde-corps vitré devant la baie toute hauteur
@@ -1778,7 +1793,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
       D.drapes(-4.75, -4.18, -0.53, C(PAL.linenOat)); D.drapes(-1.6, -1.06, -0.53, C(PAL.linenOat));
       walk(() => D.box('black', -4.8, -1.03, P.H - 0.03, P.H - 0.002, -0.545, -0.515));
       D.glassPanel(-4.27, -1.04, -0.47, 0.02, 1.0);               // garde-corps vitré (baie toute hauteur)
-      at(-5.2, -0.85, 0, () => lv === 1 ? M3('potted_plant_02', { h: 0.8 }, () => D.snakePlant(0, 0, 0.8, 0xe7dfd1)) : M3('potted_plant_02', { h: 0.85 }, () => D.snakePlant(0, 0, 0.8, 0xe7dfd1)));
+      at(-5.08, -0.85, 0, () => lv === 1 ? M3('potted_plant_02', { h: 0.8 }, () => D.snakePlant(0, 0, 0.8, 0xe7dfd1)) : M3('potted_plant_02', { h: 0.85 }, () => D.snakePlant(0, 0, 0.8, 0xe7dfd1)));
       face(-5.565, -2.4, PI / 2, () => D.romanBlind(1.0, 1.74, 0.42, C(PAL.linenOat)));
       D.pendant(bx, -2.85, suite ? 1.95 : 1.98, c1.pend[0], c1.pend[1], c1.pend[2]);
       if (suite) { // coin lecture : fauteuil bouclé, lampadaire, guéridon
@@ -1820,7 +1835,9 @@ export function furnishUpper(THREE, P, D, o = {}) {
     // --- salle de bains : baignoire encastrée, vasque sur meuble chêne, sèche-serviettes
     at(-1.96, -7.1, 0, () => D.bathTub(1.7, 0.75));
     at(-1.96, -7.475, 0, () => { D.tileWall(-0.85, 0.85, 0.55, 2.1, 0); D.showerHead(-0.55, 0.35, 1.95); });
-    at(-2.81, -7.1, PI / 2, () => D.tileWall(-0.375, 0.375, 0.55, 2.1, 0));
+    at(-2.81, -7.1, PI / 2, () => { D.tileWall(-0.375, 0.375, 0.55, 2.1, 0); D.showerShelf(0, 1.12); });
+    at(-1.01, -6.0, -PI / 2, () => D.tileWall(-0.71, 0.71, 0, 2.1, 0));                // mur de la vasque : même pierre
+    at(0, 0, 0, () => { D.spotCeil(-1.91, -5.95); D.spotCeil(-1.91, -6.85); D.spotCeil(-0.83, -8.46); D.spotCeil(0.02, -8.46); });
     at(-2.4, -6.725, 0, () => D.glassPanel(-0.41, 0.35, 0.0, 0.55, 1.5));
     at(-1.01, -6.25, -PI / 2, () => { D.vanity(0.8); D.rectMirror(0, 1.62, 0.7, 0.8); });
     at(-2.81, -5.75, PI / 2, () => D.towelRail(0.5, 1.1, 0.3, lv === 3 ? PAL.clay : PAL.linenOat));
@@ -1828,8 +1845,9 @@ export function furnishUpper(THREE, P, D, o = {}) {
     at(-1.22, -5.5, 0, () => M3('wicker_basket_02', { w: 0.4 }, () => D.basket(0, 0, 0.17, 0.42, { linen: PAL.linenOat }), { ry: 0.3 }));
     // --- salle d'eau · WC
     D.box('travertine', -1.275, -0.375, 0, 0.03, -9.275, -8.375, D.WHITE);
-    at(-0.825, -9.275, 0, () => { D.tileWall(-0.45, 0.45, 0.03, 2.1, 0); D.showerHead(0, 0.35); });
-    at(-1.275, -8.825, PI / 2, () => D.tileWall(-0.45, 0.45, 0.03, 2.1, 0));
+    at(-0.825, -9.275, 0, () => { D.tileWall(-0.45, 0.45, 0.03, 2.1, 0); D.showerHead(0, 0.35); D.showerDrain(0, 0.03); });
+    at(-1.275, -8.825, PI / 2, () => { D.tileWall(-0.45, 0.45, 0.03, 2.1, 0); D.showerShelf(0, 1.12); });
+    at(-0.4, -7.64, PI, () => D.tileWall(-0.87, 0.87, 0, 2.1, 0));                   // mur de la vasque : même pierre
     at(-0.375, -8.94, PI / 2, () => D.glassPanel(-0.335, 0.3, 0, 0.03, 1.95));
     at(0.12, -9.275, 0, () => D.wc());
     at(-0.9, -7.64, PI, () => { D.vanity(0.6); D.roundMirror(0, 1.62, 0.28); });
@@ -1841,7 +1859,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
     face(2.11, -7.95, -PI / 2, () => D.pegRail(0.6, 1.72, 3, { coat: lv === 1 ? PAL.ink : lv === 3 ? PAL.cognac : PAL.charcoal, bag: PAL.linenOat }));
     face(0.55, -9.0, PI / 2, () => D.roundMirror(0, 1.55, 0.2));
     D.akari(1.33, -8.45, 2.1, 0.17, 0.26);
-    D.shoes(1.0, -7.8, PI + 0.1, 0); D.shoes(1.25, -7.78, PI - 0.15, 1);
+    // chaussons de l'entrée retirés (demande du 30/11/2026)
     D.basket(1.97, -7.8, 0.11, 0.48, { col: 0x8f7a5c });
     at(1.12, -9.0, 0, () => D.rugF(0.8, 0.5, 'wool', C(0xb39a74), false));
     // --- dégagement : tapis de passage, œuvre, globe opalin
@@ -1912,7 +1930,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
     });
     tall(4.98, -9.825, PI, () => { at(-0.3, 0, 0, () => D.tallUnit(0.6, 'fridge', { frontC: 0xd8d0c4, handleMk: 'black' })); at(0.3, 0, 0, () => D.tallUnit(0.6, 'oven', { frontC: 0xd8d0c4, handleMk: 'black' })); });
     at(3.8, -11.55, PI, () => { D.island(1.8, 0.9, { front: 'oak', over: 0.2, top: 'travertine' }); const vh = D.vase(-0.4, 0.91, 0.1, 0, lv === 3 ? 0xc89a4b : 0xb8684a); D.branches(-0.4, 0.91 + vh, 0.1, 0.5, 5); D.bookStack(0.3, 0.91, 0.12, 2, 0.2, true); });
-    one(() => { for (const x of [3.4, 4.2]) at(x, -12.2, 0, () => D.barStool({ seat: lv === 2 ? PAL.ink : PAL.cognac })); });
+    // tabourets de l'îlot retirés (demande du 30/11/2026)
     D.dome(3.35, -11.55, 1.7, 0.13, V.domes); D.dome(4.25, -11.55, 1.7, 0.13, V.domes);
     const TX = 3.25, TZ = -13.95;   // décalée vers l'ouest : on contourne la table côté loggia (pilier du retour)
     one(() => at(TX, TZ, 0, () => {
@@ -1941,7 +1959,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
     at(1.74, -14.9, 0, () => D.floorLamp(0, 0));          // lampadaire au bout du canapé (plus en contre-jour devant la fenêtre)
     D.sideTable(1.66, -17.9, {});
     const plant = (k, x, z) => at(x, z, 0, () => plantK(k, k === 'pp01' ? 1.6 : 1.0, () => k === 'olive' ? D.oliveTree(0, 0, 1.85, 0xb9b2a6) : k === 'fig' || k === 'pp01' ? D.figTree(0, 0, 1.75, 0xd9cfbf) : k === 'snake' || k === 'pp02' ? D.snakePlant(0, 0, 1.0, 0x3d3a36) : D.strelitzia(0, 0, 1.75, 0xb8684a)));
-    plant(V.plants[0], 5.15, -18.15); plant(V.plants[1], 5.15, -14.95);
+    plant(V.plants[0], 5.02, -18.24); plant(V.plants[1], 5.04, -14.64);
     if (lv === 2) at(5.355, -13.2, -PI / 2, () => D.sideboard(1.6, 0.44, 0.7));
     else at(5.355, -13.2, -PI / 2, () => { M3('modern_wooden_cabinet', { w: 1.6, h: 0.64, d: 0.44 }, () => D.sideboard(1.6, 0.44, 0.64, { decor: false })); D.sideboard(1.6, 0.44, 0.64, { body: false }); });
     face(5.58, -13.2, -PI / 2, () => D.art(0, 1.55, 1.0, 0.72, V.artEast[0], V.artEast[1]));
@@ -1957,7 +1975,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
       face(-3.95, -15.95, PI, () => D.art(0, 1.62, 0.7, 0.7, c1.art));
       at(-1.35, -17.85, -1.07, () => M3('canopee_fauteuil', { w: 0.92 }, () => D.armchair({ pillow: c1.accent })));
       if (lv !== 3) D.shoes(-2.55, -17.3, PI - 0.4, lv === 1 ? 1 : 0);
-      at(-1.05, -18.3, 0, () => lv === 2 ? M3('potted_plant_02', { h: 0.78 }, () => D.snakePlant(0, 0, 0.75, 0x3d3a36)) : M3('potted_plant_02', { h: 0.80 }, () => D.snakePlant(0, 0, 0.75, 0x3d3a36)));
+      at(-1.24, -18.1, 0, () => lv === 2 ? M3('potted_plant_02', { h: 0.78 }, () => D.snakePlant(0, 0, 0.75, 0x3d3a36)) : M3('potted_plant_02', { h: 0.80 }, () => D.snakePlant(0, 0, 0.75, 0x3d3a36)));
       face(-5.565, -17.6, PI / 2, () => D.romanBlind(1.0, 1.74, 0.42, C(PAL.linenStone)));
       for (const x of [-4.5, -1.5]) face(x, -18.565, 0, () => D.romanBlind(1.0, 1.74, 0.42, C(PAL.linenStone)));
       face(-3.0, -18.58, 0, () => D.art(0, 1.42, 0.9, 0.62, ART.arcs, { frame: 'oak', crop: [0.4, 0.55, 0.75] }));
@@ -1979,8 +1997,10 @@ export function furnishUpper(THREE, P, D, o = {}) {
     }
     // --- salle d'eau : douche à l'italienne, vasque, sèche-serviettes
     D.box('travertine', 0.4, 1.3, 0, 0.025, -15.87, -14.97, D.WHITE);
-    at(0.85, -15.87, 0, () => { D.tileWall(-0.45, 0.45, 0.025, 2.1, 0); D.showerHead(0, 0.35); });
-    at(1.3, -15.42, -PI / 2, () => D.tileWall(-0.45, 0.45, 0.025, 2.1, 0));
+    at(0.85, -15.87, 0, () => { D.tileWall(-0.45, 0.45, 0.025, 2.1, 0); D.showerHead(0, 0.35); D.showerDrain(0, 0.025); });
+    at(1.3, -15.42, -PI / 2, () => { D.tileWall(-0.45, 0.45, 0.025, 2.1, 0); D.showerShelf(0, 1.12); });
+    at(-0.42, -14.925, PI / 2, () => D.tileWall(-0.945, 0.945, 0, 2.1, 0));             // mur de la vasque : même pierre
+    at(0, 0, 0, () => { D.spotCeil(0.44, -14.45); D.spotCeil(0.85, -15.42); D.spotCeil(-1.02, -14.9); });
     at(0.4, -15.535, PI / 2, () => D.glassPanel(-0.335, 0.3, 0, 0.025, 1.95));
     at(-0.42, -14.9, PI / 2, () => { D.vanity(0.8); D.rectMirror(0, 1.62, 0.6, 0.8, 'oak'); });
     at(1.3, -14.55, -PI / 2, () => D.towelRail(0.45, 1.0, 0.35, lv === 3 ? PAL.ochre : PAL.clay));
@@ -2000,7 +2020,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
     D.akari(-0.6, -12.75, 2.08, 0.18, 0.26);
     at(-0.95, -12.85, 0, () => D.rugF(1.8, 0.9, lv === 3 ? 'jute' : 'rug', C(0xffffff), lv !== 3));
     D.shoes(-2.36, -13.25, PI / 2, 1); D.shoes(-2.38, -12.8, PI / 2 - 0.12, 0);
-    at(1.06, -11.8, 0, () => M3('potted_plant_02', { h: 0.95 }, () => D.snakePlant(0, 0, 0.95, 0xe7dfd1)));
+    at(1.06, -11.96, 0, () => M3('potted_plant_02', { h: 0.95 }, () => D.snakePlant(0, 0, 0.95, 0xe7dfd1)));
     at(-2.07, -14.95, PI / 2, () => D.rugF(1.4, 0.6, 'wool', C(0xd9cbb4), false));
     // --- dressing : penderie sur cintres, pouf et panier côté ouest, œuvre sur le mur nu
     tall(1.3, -17.3, -PI / 2, () => D.dressing(2.4, 0.55));

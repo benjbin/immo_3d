@@ -105,7 +105,7 @@ export function createModels(THREE) {
   }
   function load(id) {
     if (cache.has(id)) return cache.get(id);
-    const p = loader().then((L) => L.loadAsync(BASE + id + '/' + id + '.gltf')).then((g) => {
+    const p = loader().then((L) => L.loadAsync(BASE + id + '/' + id + '.gltf?v=w1')).then((g) => {
       const c = CATALOG[id], parts = new Map();
       g.scene.updateMatrixWorld(true);
       const rot = new THREE.Matrix4().makeRotationY(c.rot || 0);

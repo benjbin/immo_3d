@@ -99,7 +99,7 @@ const PARAMS = {
   rooms: URLP.get('rooms') === 'sim' ? 'sim' : 'real',   // rooms=sim : pièces simulées derrière les vitrages (comparaison)
   intro: URLP.get('intro') !== '0',
   fallback: URLP.get('fallback') === '1',
-  toneMapping: URLP.get('tm') === 'agx' ? 'agx' : 'aces',
+  toneMapping: URLP.get('tm') === 'aces' ? 'aces' : URLP.get('tm') === 'agx' ? 'agx' : (MAQ.toneMapping || 'agx'),   // AgX dehors aussi (courbe du rendu Blender : tons sombres relevés, hautes lumières douces)
   exposure: URLP.has('exp') ? parseFloat(URLP.get('exp')) || 1 : null,
   season: ['ete', 'equinoxe', 'hiver'].includes(URLP.get('date')) ? URLP.get('date') : 'ete',
   lot: (URLP.get('lot') || '').replace(/[^\w-]/g, '').slice(0, 12) || null,
@@ -126,11 +126,11 @@ const BRASS = new THREE.Color('#4f86ff');
 // réglages d'ambiance (ajustés par comparaison avec les rendus de référence)
 const LOOK = {
   turbidity: 2.5, rayleigh: 1.2, mie: 0.003, mieG: 0.8,                 // ciel Preetham
-  skyScale: 0.5, skySat: 1.6, skyTint: [0.85, 0.96, 1.42], skyPop: 0.8,  // fond : bleu franc
+  skyScale: 0.5, skySat: 1.2, skyTint: [0.95, 1.0, 1.25], skyPop: 0.8,  // fond : bleu franc
   envScale: 1.15, envSat: 0.4, envTint: [1.03, 1.0, 0.96], ground: 1,     // environnement : ciel désaturé, ombres neutres
-  sun: 0.95, hemi: 1.9, hemiSky: '#dfe3e8', exposure: 1.05,               // lumières (×) et exposition
-  fog: 0.0042, fogWarm: 0.45,                                             // perspective atmosphérique chaude
-  greens: 1.3, lift: 0.55, warm: 0.6, contrast: 0.14, sat: 1.1, shadeWB: [1.02, 1.0, 0.98], // étalonnage
+  sun: 1.7, hemi: 0.9, hemiSky: '#dfe3e8', exposure: 1.45,                // lumières (×) et exposition : soleil franc, ombres nettes (rendu Blender de la façade)
+  fog: 0.0012, fogWarm: 0.45,                                             // perspective atmosphérique légère
+  greens: 0.3, lift: 0.25, warm: 0.1, contrast: 0.4, sat: 1.15, shadeWB: [0.95, 1.0, 1.06], // étalonnage : blancs neutres, ombres un peu froides
 };
 if (MAQ.look) Object.assign(LOOK, MAQ.look);
 // ?look={...} : surcharge de réglages pour la mise au point (ignorée si invalide)
@@ -716,6 +716,11 @@ function setupModels() {
   // platelage et bois du mobilier de terrasse : lames de terrasse photographiées (Poly Haven CC0, wood_floor_deck)
   if (M.deck && Mo.upgrade) Mo.upgrade(M.deck, 'deck', { tile: [1.7], ns: 0.9, rough: 0.62, eager: true });
   if (M.paver && Mo.upgrade) Mo.upgrade(M.paver, 'paver', { tile: [2.15], ns: 0.9, rough: 0.72, eager: true });   // dalles des terrasses : pierre scannée
+  // rue : enrobé, dalles de trottoir et béton des bordures scannés (asphalt_04, concrete_pavement_02)
+  if (Mo.upgrade) { if (M.asphalt) Mo.upgrade(M.asphalt, 'asphalt', { tile: [4.04], ns: 0.8, rough: 1.0, eager: true }); if (M.sidewalk) Mo.upgrade(M.sidewalk, 'sidewalk', { tile: [1.8], ns: 0.7, rough: 1.0, eager: true }); if (M.curb) Mo.upgrade(M.curb, 'curb', { tile: [2.6], ns: 0.5, rough: 1.0, eager: true }); }
+  if (M.sidewalk) M.sidewalk.color.setScalar(0.82); if (M.curb) M.curb.color.setScalar(0.78); if (M.asphalt) M.asphalt.color.setScalar(0.9);   // au soleil, le béton clair saturait
+  // enduit de façade et rives de balcon : crépi blanc scanné (white_stucco_02), 1,80 m par répétition
+  for (const k of ['renderWhite', 'slabWhite']) if (M[k] && Mo.upgrade) Mo.upgrade(M[k], 'render', { tile: [1.8], ns: 0.45, rough: 1.0, eager: true });
   if (M.deck) M.deck.color.setRGB(0.78, 0.86, 0.9);   // le scan tire sur l'acajou : ramené vers un bois brun plus neutre
   Mo.hooks.prepare = (m) => { patchDim(m); if (/canopee_salon\w*_bois$/.test(m.name || '')) m.color.setRGB(1, 1, 1);   // teck clair plutôt qu'acajou
     if (/^model:canopee_(?!salon|terrasse)/.test(m.name || '') && lots && lots.patchLight) lots.patchLight(m); };   // modèles sculptés : lumière Blender par sommet
@@ -1046,14 +1051,15 @@ function setupLevelDimming() {
   });
 }
 // logements réels vus de dehors : part de l'éclairage extérieur gardée (jour / nuit), lampes du soir, ambiance de jour
-const OUT_LOOK = { day: 0.75, night: 0.9, lamp: 0.5, fill: 0.16 };
+const OUT_LOOK = { day: 0.3, night: 0.9, lamp: 0.5, fill: 0.03, roomExpo: 0.4, roomDay: 0.4, refl: 0.3 };   // de jour : pièces sombres derrière le vitrage, comme sur le rendu Blender de la façade
+try { if (URLP.has('outlook')) Object.assign(OUT_LOOK, JSON.parse(URLP.get('outlook'))); } catch (e) { /* défaut */ }
 const OUTD = { done: 0, busy: false, still: 0, last: 0, cam: new THREE.Matrix4() };
 // Un étage à la fois, caméra au repos : programmes compilés hors image, puis l'étage remplace ses pièces simulées.
 // Rien au chargement ; qualités moyenne et basse : pièces simulées conservées (3 M de triangles en moins).
 function outdoorTick(now) {
   if (!lots || !lots.setOutside || !state.ready || MAQ.lots === false || MAQ.realRooms === false) return;
   if (!OUTD.t0) OUTD.t0 = now;
-  if (!GI.started && now - OUTD.t0 > 800) loadGI(); else if (GI.ready) lmTick();
+  if (!GI.started && now - OUTD.t0 > 800) loadGI(); else if (GI.started) lmTick();
   if (!QUALITY[state.quality].realRooms || PARAMS.rooms === 'sim') { if (lots.outside) { lots.setOutside(0); invalidate(200); } return; }
   if (!OUTD.cam.equals(camera.matrixWorld)) { OUTD.cam.copy(camera.matrixWorld); OUTD.still = now; }
   if (!OUTD.t0) OUTD.t0 = now;
@@ -1069,11 +1075,17 @@ function outdoorTick(now) {
 // Lumière du ciel précalculée (outils/gi : lancer de rayons maison, un octet par sommet : assets/gi/gi-K.bin) : chargée après l'affichage,
 // étage par étage, appliquée caméra au repos. Absente (404) : occlusion analytique d'origine.
 const GI = { started: false, floors: [2, 1, 3], done: [], lm: [] };
+const visitBusy = () => performance.now() - (state.visitT ?? -1e9) < 12000;   // une visite vient de démarrer : priorité à son étage et à ses meubles
 async function loadGI() {
   if (GI.started || !lots || !lots.applyGI || PARAMS.gi === false) return;
   GI.started = true;
   const rest = () => new Promise((res) => { const t = () => (!state.userMoving && !state.anim && !cfg.cut.anim ? res() : setTimeout(t, 200)); setTimeout(t, 200); });
-  for (const k of GI.floors) {
+  // L'étage affiché ou visité passe en premier ; pendant qu'une visite charge ses meubles, les autres étages
+  // attendent (20 Mo de lumière qui ne servent pas à la pièce où l'on entre).
+  const todo = [...GI.floors];
+  while (todo.length) {
+    const cur = +cfg.floor, i = todo.indexOf(cur), k = todo.splice(i >= 0 ? i : 0, 1)[0];
+    if (k !== cur) { while (visitBusy()) await new Promise((r) => setTimeout(r, 500)); if (todo.includes(+cfg.floor)) { todo.unshift(k); continue; } }
     try {
       const ir = await fetch(new URL(`./assets/gi/gi-${k}.json?v=${GI_V}`, import.meta.url)); if (!ir.ok) continue;
       const index = await ir.json();
@@ -1091,8 +1103,9 @@ const LM = { req: new Set(), busy: false, vc: new Map() };
 function lmTick() {
   if (state.ready && !loadLounge.done) loadLounge();
   if (state.ready && !loadPlants.done) loadPlants();
-  if (LM.busy || !GI.ready || PARAMS.lm === false || !lots || !lots.applyLM) return;
-  const k = (TOUCH ? [+cfg.floor] : [+cfg.floor, ...LM_FLOORS]).find((f) => LM_FLOORS.includes(f) && !LM.req.has(f));
+  if (LM.busy || PARAMS.lm === false || !lots || !lots.applyLM) return;
+  // un étage reçoit sa texture de lumière dès que sa lumière par sommet est posée (sans attendre les deux autres)
+  const k = (TOUCH || visitBusy() ? [+cfg.floor] : [+cfg.floor, ...LM_FLOORS]).find((f) => LM_FLOORS.includes(f) && !LM.req.has(f) && (GI.ready || GI.done.includes(f)));
   if (k) loadLM(k);
 }
 // Salon de jardin du toit-terrasse : modèles sculptés (bois scanné, coussins en toile), aux emplacements de building.js
@@ -1125,7 +1138,7 @@ async function loadPlants() {
     const targets = []; scene.traverse((o) => { if (o.isInstancedMesh && /^(strelitzia|palm)\d$/.test(o.name)) targets.push(o); });
     if (!targets.length) return;
     const [{ GLTFLoader }, { mergeGeometries }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/BufferGeometryUtils.js')]);
-    const ld = new GLTFLoader(), url = (id) => new URL(`./assets/models/${id}/${id}.gltf`, import.meta.url).href;
+    const ld = new GLTFLoader(), url = (id) => new URL(`./assets/models/${id}/${id}.gltf?v=w1`, import.meta.url).href;
     const [cal, ant, fern] = await Promise.all(['calathea_orbifolia_01', 'anthurium_botany_01', 'fern_02'].map((id) => ld.loadAsync(url(id))));
     const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     // une variante = un nœud de premier niveau du fichier : géométries fusionnées, recentrées, posées sur y = 0
@@ -1171,7 +1184,7 @@ async function loadLM(k) {
   } catch (e) { /* texture de lumière facultative */ }
   LM.busy = false; invalidate(300);
 }
-const GI_V = '21', LM_FLOORS = [2, 1, 3];
+const GI_V = '34', LM_FLOORS = [2, 1, 3];
 // Baies coulissantes (building.js : userData.leaves) : en promenade, le vantail devant le visiteur glisse derrière
 // son voisin quand on s'en approche, et se referme quand on s'éloigne.
 const _leafV = new THREE.Vector3();
@@ -1336,9 +1349,9 @@ function applyHour(h, immediate = false) {
   if (!state.daylightUni) { state.daylightUni = null; building.traverse((o) => { if (!state.daylightUni && o.userData && o.userData.daylight) state.daylightUni = o.userData.daylight; }); }
   const DLu = state.daylightUni;
   if (DLu) {
-    if (DLu.uExpo) DLu.uExpo.value = THREE.MathUtils.lerp(1, 0.72, s.day);
-    if (DLu.uRoomDayK) DLu.uRoomDayK.value = THREE.MathUtils.lerp(1, 0.75, s.day);
-    if (DLu.uRefl) DLu.uRefl.value = THREE.MathUtils.lerp(0.5, 0.18, s.day);
+    if (DLu.uExpo) DLu.uExpo.value = THREE.MathUtils.lerp(1, OUT_LOOK.roomExpo, s.day);
+    if (DLu.uRoomDayK) DLu.uRoomDayK.value = THREE.MathUtils.lerp(1, OUT_LOOK.roomDay, s.day);
+    if (DLu.uRefl) DLu.uRefl.value = THREE.MathUtils.lerp(0.5, OUT_LOOK.refl, s.day);
   }
   // logements réels vus de dehors (lots.js) : même rapport de jour que les pièces simulées ; le soir, lampes allumées
   if (lots && lots.outdoor) {
@@ -1349,7 +1362,7 @@ function applyHour(h, immediate = false) {
     lots.outdoor.lamp.value.set(1, 0.78, 0.56).multiplyScalar(OUT_LOOK.fill * s.day + OUT_LOOK.lamp * lampK);
   }
   renderer.toneMappingExposure = (PARAMS.exposure ?? LOOK.exposure) * (1 + 0.12 * dusk + 0.25 * night);
-  state.baseExposure = renderer.toneMappingExposure; state.baseHemi = hemi.intensity;
+  state.baseExposure = renderer.toneMappingExposure; state.baseHemi = hemi.intensity; state.baseSun = sun.intensity;
   if (finishPass) { const fu = finishPass.uniforms; fu.warm.value = LOOK.warm; fu.contrast.value = LOOK.contrast; fu.saturation.value = LOOK.sat; fu.greens.value = LOOK.greens; fu.lift.value = LOOK.lift; fu.skyPop.value = LOOK.skyPop; fu.shadeWB.value.set(...LOOK.shadeWB); }
   if (bloomPass) { bloomPass.strength = 0.07 + 0.3 * dusk; bloomPass.threshold = 0.95 - 0.35 * dusk; bloomPass.radius = 0.45; state.bloomBase = { s: bloomPass.strength, t: bloomPass.threshold }; }
   MIR.dirty = true;
@@ -1962,6 +1975,16 @@ function loop(now) {
   } else controls.autoRotate = false;
   controls.update();            // amortissement (neutralisé par nav.js hors orbite)
   if (animating) { if (orbit) stepAnim(now); else state.anim = null; }
+  // garde-fou : en vue d'ensemble, la caméra ne traverse pas les murs (dedans, on voyait la coque vide de l'immeuble) ;
+  // elle est repoussée vers la façade la plus proche. Sans effet en coupe d'étage, en visite ou pendant une animation.
+  if (orbit && !animating && MAQ.lots && cfg.floor == null && IN.k < 0.01 && bounds.floorMinX != null) {
+    const p = camera.position, m = 0.7, x0 = bounds.floorMinX - m, x1 = bounds.floorMaxX + m, z0 = bounds.minZ - m, z1 = (bounds.socleMaxZ ?? bounds.maxZ) + m, top = 12.6;
+    if (p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1 && p.y < top) {
+      const d = [p.x - x0, x1 - p.x, p.z - z0, z1 - p.z, (top - p.y) * 1.5], k = d.indexOf(Math.min(...d));
+      if (k === 0) p.x = x0; else if (k === 1) p.x = x1; else if (k === 2) p.z = z0; else if (k === 3) p.z = z1; else p.y = top;
+      camera.lookAt(controls.target); invalidate();
+    }
+  }
   // garde-fous : jamais sous le sol, cible raisonnable
   if (camera.position.y < 1.1) { camera.position.y = 1.1; if (orbit) camera.lookAt(controls.target); }
   stepCut(now);
@@ -2057,10 +2080,11 @@ const IN = {
 const IN_LOOK = {
   // Calé le 24/11/2026 sur le rendu Blender de référence (outils/pano, même vue du séjour 201, mesures mur / parquet /
   // tapis) : exposition 2,5 → 1,3, cellule moins active, image moins chaude et plus contrastée.
-  exposure: 1.3,        // × exposition extérieure (l'appareil s'expose pour la pièce)
+  exposure: 0.941,      // × exposition extérieure (l'appareil s'expose pour la pièce) ; 1,3 × 1,05 / 1,45 depuis le calage de la façade
   sky: 4.0,             // luminance du ciel vue par les baies (passe 7 : murs plus clairs près des baies)
   sun: 1.45,            // soleil direct (identique : la tache au sol doit « brûler » légèrement)
-  hemi: 0.05,           // part de l'hémisphérique conservée (sans ombre : fuit partout)
+  hemi: 0.106,          // part de l'hémisphérique conservée (sans ombre : fuit partout) ; 0,05 × 1,9 / 0,9 depuis le calage de la façade
+  sunIn: 0.559,         // soleil vu de l'intérieur = 0,95 / 1,7 du soleil de façade (calage intérieur inchangé)
   env: 0.6,             // gain (passe 6 : la sonde par pièce apporte le rebond coloré) de l'environnement « pièce »
   lift: 0.0, contrast: 0.55, sat: 1.02, warm: 0.12, vignette: 0.2,   // passe 2 : moins plat (contraste, occlusion, taches de soleil, flaques des lampes)
   lamp: 3.2, down: 6.5,   // passe nuit : flaques maîtrisées (5 / 10 surexposaient l'hiver)  // lampes (cd) et spots de plafond (cd) en soirée
@@ -2825,6 +2849,7 @@ function applyInterior(exposureOnly = false) {
     bloomPass.radius = THREE.MathUtils.lerp(0.45, 0.6, sm);
   }
   hemi.intensity = state.baseHemi * THREE.MathUtils.lerp(1, IN_LOOK.hemi, sm);
+  if (state.baseSun != null) sun.intensity = state.baseSun * THREE.MathUtils.lerp(1, IN_LOOK.sunIn, sm);   // dedans : soleil du calage intérieur, quel que soit le réglage de façade
   sun.shadow.normalBias = THREE.MathUtils.lerp(0.035, 0.012, sm);
   sun.shadow.bias = THREE.MathUtils.lerp(-0.0003, -0.0002, sm);
   if (finishPass) {
@@ -2837,7 +2862,7 @@ function applyInterior(exposureOnly = false) {
     const eveB = eve * sm * IN_LOOK.dusk;
     NIGHT_U.tint.value.w = eve * sm * IN_LOOK.nightOut;   // extérieur bleu nuit vu de l'intérieur
     IN.nightK = eve;
-    fu.shadeWB.value.set(lerp(LOOK.shadeWB[0], 0.86, eveB), lerp(LOOK.shadeWB[1], 0.95, eveB), lerp(LOOK.shadeWB[2], 1.16, eveB));
+    fu.shadeWB.value.set(lerp(lerp(LOOK.shadeWB[0], 1.02, sm), 0.86, eveB), lerp(LOOK.shadeWB[1], 0.95, eveB), lerp(lerp(LOOK.shadeWB[2], 0.98, sm), 1.16, eveB));   // dedans : balance du calage intérieur
     fu.skyPop.value = lerp(LOOK.skyPop, Math.max(LOOK.skyPop, 2.2), Math.min(1, eveB / Math.max(0.01, IN_LOOK.dusk)));   // ciel des baies : bleu franc
   }
   invalidate(60);
@@ -3535,6 +3560,8 @@ function refreshBoxes(mode) {
 let _outTick = 0;
 function updateOutdoorWalk() {
   const walk = nav && nav.mode === 'walk' && cfg.walkFloor === 0 && !cfg.immersive;
+  // vitrage vu de dehors, de jour : sombre et réfléchissant ; clair dès qu'on est dans un logement
+  if (M.glass && M.glass.userData.uDayOut) { const inside = (nav && (nav.mode === 'walk' || nav.mode === 'look') && !cfg.outdoor) || IN.k > 0.01; M.glass.userData.uDayOut.value = inside ? 0 : (state.sun ? state.sun.day : 1); }
   if (!walk) { if (cfg.outdoor && M.glass && M.glass.userData.uOut) M.glass.userData.uOut.value = 0; cfg.outdoor = false; return; }
   if ((++_outTick % 3) !== 0 && !cfg.outdoor) return;
   const p = camera.position, m = 0.35;
@@ -3991,7 +4018,7 @@ function walkFromView(id) {
 function visitLot(id) {
   const L = lotData(id);
   if (!L || !L.entry || !nav || navIsStub) return;
-  cfg.visit = String(L.id);
+  cfg.visit = String(L.id); state.visitT = performance.now();
   setFloor(L.level, { fly: false, view: 'walk' });
   cfg.walkFloor = L.level;
   refreshBoxes('walk');

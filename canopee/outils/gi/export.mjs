@@ -43,7 +43,8 @@ export async function exportFloor(url, K, out, lot = `${K}01`) {
       root.traverseVisible((o) => { if (o.isMesh && !o.isInstancedMesh && opaque(o.material)) add(o, (/Walk$/.test(o.material.name) && !o.material.isMeshBasicMaterial && !!o.geometry.attributes.color && !!o.geometry.userData.occ) || /^model:canopee_(?!salon|terrasse)\\w+_(tissu|coussin\\w*)$/.test(o.material.name)); });   // + tissus des modèles sculptés (lumière par sommet)
       const fy = v.lots.floorY(${K});
       v.building.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || !opaque(o.material) || /interieur/i.test(o.name || '')) return; let p = o, int = false; while (p) { if (/interieur/i.test(p.name || '')) int = true; p = p.parent; } if (int) return; add(o, false); });
-      window.__bufs = bufs; return JSON.stringify({ floorY: fy, list });
+      const rooms = []; for (const id of ['${K}01', '${K}02']) { try { const L = v.lots.lot(id); for (const r of (L && L.rooms) || []) rooms.push({ lot: id, name: r.name, poly: r.poly }); } catch (e) { /* lot absent */ } }
+      window.__bufs = bufs; return JSON.stringify({ floorY: fy, list, rooms });   // rooms : pour éclairer les pièces sans fenêtre (blender_lm.py)
     })()`));
     if (meta.error) throw new Error(meta.error);
     fs.mkdirSync(out, { recursive: true });

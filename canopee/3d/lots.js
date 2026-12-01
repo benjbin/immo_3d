@@ -265,7 +265,10 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
   bool cnpLmT = vCnpLm.x + vCnpLm.y > 0.0;
   if ( cnpLmT || vCnpLv.r + vCnpLv.g + vCnpLv.b > 0.0 ) {
     vec2 cnpLmUv = vec2( fract( vCnpLm.x ), vCnpLm.y );
-    vec2 cnpLmDx = dFdx( cnpLmUv ), cnpLmDy = dFdy( cnpLmUv );
+    // niveaux de détail réduits bridés : les îlots de la texture sont serrés (3 texels de marge), et un niveau trop
+    // réduit mélangeait un pan de mur avec son voisin d'atlas — fines lignes aux jonctions. La lumière varie lentement :
+    // rester près du niveau 0 ne crée pas de scintillement.
+    vec2 cnpLmDx = dFdx( cnpLmUv ) * 0.3, cnpLmDy = dFdy( cnpLmUv ) * 0.3;
     vec3 cnpLmV; float cnpLmR;
     if ( ! cnpLmT ) {   // tissus : lumière par sommet (racine)
       cnpLmV = vCnpLv * vCnpLv * cnpLmP.w; cnpLmR = ( cnpLmRef.x + cnpLmRef.y + cnpLmRef.z ) / 3.0;
@@ -358,7 +361,11 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     const B = (mk, x0, x1, y0, y1, z0, z1, skip = '', seg = 0) => {
       const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0), d = Math.abs(z1 - z0);
       if (w < 1e-4 || h < 1e-4 || d < 1e-4) return;
-      const g = seg ? new THREE.BoxGeometry(w, h, d, Math.max(1, Math.ceil(w / seg)), Math.max(1, Math.ceil(h / seg)), Math.max(1, Math.ceil(d / seg))) : new THREE.BoxGeometry(w, h, d);
+      // pans de cloison : 1,5 mm de recouvrement dans leur longueur et leur hauteur (jamais dans l'épaisseur), pour fermer
+      // les fissures d'un pixel aux jonctions de deux pans (trait noir pointillé sur un mur uni). Le découpage, donc le
+      // nombre de sommets, reste celui des dimensions d'origine : la lumière précalculée s'applique toujours.
+      const ov = mk === 'wall' ? 0.0015 : 0, ex = ov && w >= d ? 2 * ov : 0, ez = ov && d > w ? 2 * ov : 0, ey = 2 * ov;
+      const g = seg ? new THREE.BoxGeometry(w + ex, h + ey, d + ez, Math.max(1, Math.ceil(w / seg)), Math.max(1, Math.ceil(h / seg)), Math.max(1, Math.ceil(d / seg))) : new THREE.BoxGeometry(w + ex, h + ey, d + ez);
       g.translate((x0 + x1) / 2, fy + (y0 + y1) / 2, (z0 + z1) / 2);
       if (skip) { // faces à retirer : 'px nx py ny pz nz' (ordre des groupes de BoxGeometry)
         const names = ['px', 'nx', 'py', 'ny', 'pz', 'nz'], keep = [];
@@ -1215,6 +1222,36 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     return G;
   }
   const NO_SEGS = [];
+  // Peinture des murs, pièce par pièce : teintes mates et douces (nuancier de peintre), différentes d'un logement à
+  // l'autre. Chaque sommet de mur prend la couleur de la pièce vers laquelle sa face est tournée ; les parties
+  // communes et les plafonds restent blancs. Teinte = couleur voulue / blanc du matériau (le nombre de sommets ne
+  // change pas : la lumière précalculée reste valable).
+  const PAINT_WHITE = new THREE.Color('#ece9e3');
+  const PAINTS = [
+    [/^S[ée]jour/i, ['#ece9e3', '#ebe6dc', '#e7e9e4']],                 // blanc chaud, lin, blanc verdi
+    [/^Chambre 1/i, ['#c8d1c0', '#dccfc0', '#c6cfd6']],                 // sauge, sable, gris-bleu
+    [/^Chambre 2/i, ['#d3d9de', '#e4d2c6', '#d2d8c8']],                 // bleu pâle, rose terre, vert tilleul
+    [/^Chambre/i, ['#e2d0bf', '#cdd6d2', '#ddd5c4']],                   // terre cuite claire, eucalyptus, ficelle
+    [/^(Entr[ée]e|D[ée]gagement)/i, ['#ddd8cf', '#d7dad3', '#e1d9ce']], // grège
+    [/^(Salle|WC)/i, ['#e9ebe8', '#ebe8e2', '#e6e9ea']],
+  ];
+  const _paintC = new THREE.Color(), inPolyXZ = (x, z, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const xi = pts[i][0], zi = pts[i][1], xj = pts[j][0], zj = pts[j][1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+  function paintRooms(g, P) {
+    const rooms = P.rooms.filter((r) => r.lot && r.poly && r.poly.length > 2).map((r) => {
+      const set = (PAINTS.find(([re]) => re.test(r.name)) || [null, ['#ece9e3']])[1], lot = String(r.lot), k = (+lot[0] + (lot.endsWith('2') ? 1 : 0)) % set.length;
+      _paintC.set(set[k]);
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const q of r.poly) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+      return { poly: r.poly, x0, x1, z0, z1, t: [_paintC.r / PAINT_WHITE.r, _paintC.g / PAINT_WHITE.g, _paintC.b / PAINT_WHITE.b] };
+    });
+    if (!rooms.length) return;
+    const pos = g.attributes.position, nor = g.attributes.normal, n = pos.count, had = g.attributes.tint, tint = had ? had.array : new Float32Array(n * 3).fill(1);
+    for (let i = 0; i < n; i++) {
+      const nx = nor.getX(i), nz = nor.getZ(i); if (Math.abs(nor.getY(i)) > 0.7) continue;
+      const x = pos.getX(i) + nx * 0.07, z = pos.getZ(i) + nz * 0.07;
+      for (const r of rooms) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && inPolyXZ(x, z, r.poly)) { tint[i * 3] *= r.t[0]; tint[i * 3 + 1] *= r.t[1]; tint[i * 3 + 2] *= r.t[2]; break; }
+    }
+    if (!had) g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
+  }
   // éclairage baké : ambiance (occlusion près du sol, du plafond et des murs) + spots chauds
   function bake(g, P) {
     const pos = g.attributes.position, nor = g.attributes.normal, col = new Float32Array(pos.count * 3), occU = new Uint8Array(pos.count), H = P.H || 2.6;
@@ -1261,6 +1298,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
       const mat = MAT[base];
       if (!mat) continue;
       const geo = mergeGeometries(list, false); for (const x of list) x.dispose();
+      if (base === 'wall' && tag !== 'plan') paintRooms(geo, P);
       if (tag !== 'plan' && !mat.isMeshBasicMaterial) bake(geo, P);
       geo.deleteAttribute('tint');
       geo.computeBoundingSphere();

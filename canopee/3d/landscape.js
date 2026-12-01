@@ -401,6 +401,30 @@ export function createLandscape(THREE, M, bud = {}) {
     walk.push(boxGeo(ST[0], ST[1], 0, 0.16, frontZ, frontZ + 0.75), boxGeo(ST[0], ST[1], 0, 0.08, frontZ + 0.75, frontZ + 1.2));
     addMesh(merge(walk), M.sidewalk, { cast: true, name: 'sidewalk' });
 
+    // caniveaux : bande de béton coulé le long des deux bordures (0,30 m), comme dans une vraie rue
+    { const gut = [];
+      for (const [z0, z1] of [[7.55, 7.85], [14.65, 14.95]]) { const g = new THREE.PlaneGeometry(2 * RX, z1 - z0); g.rotateX(-Math.PI / 2); g.translate(0, 0.013, (z0 + z1) / 2); gut.push(worldUV(g)); }
+      addMesh(merge(gut), M.curb, { name: 'gutter' }); }
+    // fonte de voirie : tampons d'égout sur la chaussée, avaloirs à grille dans le caniveau
+    { const iron = new THREE.MeshStandardMaterial({ name: 'streetIron', color: 0x34363a, metalness: 0.55, roughness: 0.62 });
+      const hole = new THREE.MeshStandardMaterial({ name: 'streetHole', color: 0x050505, metalness: 0, roughness: 1 });
+      const fe = [], ho = [];
+      const cyl = (r0, r1, h, x, y, z, seg = 40) => { const g = new THREE.CylinderGeometry(r0, r1, h, seg); g.translate(x, y + h / 2, z); return g; };
+      for (const [x, z] of [[-5.2, 10.1], [21.5, 12.6], [-31, 9.8]]) {   // tampon : cadre, plateau, couronnes et pavés en relief
+        fe.push(cyl(0.4, 0.4, 0.006, x, 0.011, z), cyl(0.33, 0.335, 0.008, x, 0.015, z));
+        for (const r of [0.3, 0.2, 0.1]) { const t = new THREE.TorusGeometry(r, 0.009, 4, 40); t.rotateX(Math.PI / 2); t.translate(x, 0.023, z); fe.push(t); }
+        for (let i = 0; i < 12; i++) { const an = i / 12 * Math.PI * 2, b = new THREE.BoxGeometry(0.075, 0.006, 0.02); b.rotateY(-an); b.translate(x + Math.cos(an) * 0.25, 0.024, z + Math.sin(an) * 0.25); fe.push(b); }
+        for (let i = 0; i < 6; i++) { const an = (i + 0.5) / 6 * Math.PI * 2, b = new THREE.BoxGeometry(0.06, 0.006, 0.02); b.rotateY(-an); b.translate(x + Math.cos(an) * 0.15, 0.024, z + Math.sin(an) * 0.15); fe.push(b); }
+      }
+      for (const x of [-13.5, 9.5, 33]) {   // avaloir : fosse noire, cadre et barreaux
+        const z0 = 7.57, z1 = 7.83, w = 0.6;
+        const h = new THREE.PlaneGeometry(w - 0.04, z1 - z0 - 0.04); h.rotateX(-Math.PI / 2); h.translate(x, 0.0145, (z0 + z1) / 2); ho.push(h);
+        fe.push(boxGeo(x - w / 2, x + w / 2, 0.012, 0.022, z0, z0 + 0.025), boxGeo(x - w / 2, x + w / 2, 0.012, 0.022, z1 - 0.025, z1), boxGeo(x - w / 2, x - w / 2 + 0.025, 0.012, 0.022, z0, z1), boxGeo(x + w / 2 - 0.025, x + w / 2, 0.012, 0.022, z0, z1));
+        for (let i = 1; i < 12; i++) { const bx = x - w / 2 + i * w / 12; fe.push(boxGeo(bx - 0.011, bx + 0.011, 0.012, 0.021, z0, z1)); }
+      }
+      addMesh(merge(fe.map((g) => (g.index ? g.toNonIndexed() : g))), iron, { name: 'streetIron' });
+      addMesh(merge(ho), hole, { name: 'streetHole' }); }
+
     // Allée pavée légèrement en pente vers le trottoir + chemin piéton vers les marches
     const drive = (x0, x1, z0, z1, y0, y1) => {
       const g = new THREE.BoxGeometry(x1 - x0, 1, z1 - z0); g.translate((x0 + x1) / 2, 0.5, (z0 + z1) / 2);
@@ -899,34 +923,36 @@ export function createLandscape(THREE, M, bud = {}) {
     const x0 = pl.x - pl.w / 2 + 0.12, x1 = pl.x + pl.w / 2 - 0.12, z0 = pl.z - pl.d / 2 + 0.12, z1 = pl.z + pl.d / 2 - 0.12;
     const holes = bud.greenroofHoles || [];
     const free = (x, z, m = 0) => !holes.some(h => x > h.x0 - m && x < h.x1 + m && z > h.z0 - m && z < h.z1 + m);
+    // Toiture végétalisée : une vraie prairie basse en volume (mêmes touffes que le jardin, plus rases), et non
+    // plus un tapis plat ocre et rouille qui se lisait comme une texture vue d'en haut.
     const pal = (x, z) => {
-      const a = fbm2(x * 0.42 + 11, z * 0.42 + 4, 3, 21), b = fbm2(x * 0.3 + 2, z * 0.3 + 9, 2, 22);
-      const green = [0.46, 0.66, 0.3], olive = [0.64, 0.66, 0.33], ocre = [0.88, 0.66, 0.36], rust = [0.8, 0.42, 0.26];
-      const m = (u, v, t) => u.map((c, i) => lerp(c, v[i], t));
-      let c = m(green, olive, sstep(0.42, 0.52, a));
-      c = m(c, m(ocre, rust, sstep(0.42, 0.6, b)), sstep(0.56, 0.66, a));
-      const k = rr(0.7, 1.02);
-      return { c: c.map(v => v * k), a };
+      const a = fbm2(x * 0.42 + 11, z * 0.42 + 4, 3, 21), hue = fbm2(x * 0.22 + 2, z * 0.22 + 9, 2, 22);
+      const g = [0.42, 0.56, 0.24], o = [0.6, 0.62, 0.3], st = [0.8, 0.72, 0.42];
+      const c = hue < 0.5 ? g : hue < 0.68 ? g.map((v, i) => lerp(v, o[i], (hue - 0.5) / 0.18)) : o.map((v, i) => lerp(v, st[i], sstep(0.68, 0.86, hue) * 0.6));
+      const k = rr(0.78, 1.1);
+      return { c: c.map(v => v * k), a, hue };
     };
-    const y = pl.y;
-    for (let x = x0; x < x1; x += 0.4) for (let z = z0; z < z1; z += 0.4) {
-      const px = x + rr(0, 0.4), pz = z + rr(0, 0.4);
-      if (px > x1 || pz > z1 || !free(px, pz) || (pl.poly && (!inPoly(px, pz, pl.poly) || (pl.hole && inPoly(px, pz, pl.hole))))) continue;
-      const { c, a } = pal(px, pz);
-      const s = rr(0.5, 0.8);
-      P.set(px, y + 0.01 + rnd() * 0.05, pz);
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rr(-0.12, 0.12), rnd() * 6.28, rr(-0.12, 0.12)));
-      B.sedum.add(P, q, new V3(s, s, s), c);
+    const y = pl.y, STEP = 0.2;
+    const ok = (px, pz) => !(px < x0 || px > x1 || pz < z0 || pz > z1 || !free(px, pz) || (pl.poly && (!inPoly(px, pz, pl.poly) || (pl.hole && inPoly(px, pz, pl.hole)))));
+    for (let x = x0; x < x1; x += STEP) for (let z = z0; z < z1; z += STEP) {
+      const px = x + rr(0, STEP), pz = z + rr(0, STEP);
+      if (!ok(px, pz)) continue;
+      const { c, a, hue } = pal(px, pz);
+      const edge = Math.min(px - x0, x1 - px, pz - z0, z1 - pz), lowK = 0.55 + 0.45 * sstep(0, 0.5, edge);   // plus ras en rive
+      // touffe de graminées (le gros du couvert) : penchée au hasard, 15 à 40 cm
+      const sc = rr(0.3, 0.55), qt = new THREE.Quaternion().setFromEuler(new THREE.Euler(rr(-0.35, 0.35), rnd() * 6.28, rr(-0.35, 0.35)));
+      B.meadow.add(P.set(px, y, pz), qt, new V3(sc * rr(0.9, 1.4), rr(0.2, 0.42) * lowK * (0.75 + 0.5 * a), sc * rr(0.7, 1)), c);
       const r2 = rnd();
-      if (r2 < 0.42) {
-        const hs = rr(0.35, 0.55);
-        B.grass.add(P.set(px + rr(-0.15, 0.15), y, pz + rr(-0.15, 0.15)), qY(rnd() * 6.28, Q), new V3(hs, rr(0.22, 0.42), hs), c.map((v, i) => v * [0.95, 0.95, 0.9][i]));
-      } else if (r2 < 0.5 && a > 0.5) {
-        const hs = rr(0.55, 0.75);
-        B.plume.add(P.set(px, y, pz), qY(rnd() * 6.28, Q), new V3(hs, rr(0.6, 0.9), hs), [rr(0.95, 1.05), rr(0.85, 0.95), rr(0.65, 0.78)]);
-      } else if (r2 < 0.53) {
-        const s2 = rr(0.4, 0.5); B.lav.add(P.set(px, y, pz), qY(rnd() * 6.28, Q), new V3(s2, s2 * 0.8, s2), [1, 1, 1]);
-      } else if (r2 < 0.545 + (pl.lush || 0)) shrub(px, y, pz, rr(0.22, 0.35) * (pl.lush ? 1.6 : 1), { dens: 80, card: 0.8, tint: [0.9, 1, 0.85] });   // lush : toiture-jardin arbustive
+      if (r2 < 0.2) { const hs = rr(0.3, 0.45); B.grass.add(P.set(px + rr(-0.08, 0.08), y, pz + rr(-0.08, 0.08)), qY(rnd() * 6.28, Q), new V3(hs, rr(0.2, 0.36) * lowK, hs), c.map((v, i) => v * [0.92, 0.95, 0.88][i])); }
+      else if (r2 < 0.235 && hue > 0.5) { const hs = rr(0.45, 0.65); B.plume.add(P.set(px, y, pz), qY(rnd() * 6.28, Q), new V3(hs, rr(0.5, 0.8), hs), [rr(0.92, 1), rr(0.85, 0.95), rr(0.66, 0.78)]); }
+      else if (r2 < 0.255) { const s2 = rr(0.35, 0.5); B.lav.add(P.set(px, y, pz), qY(rnd() * 6.28, Q), new V3(s2, s2 * 0.8, s2), [1, 1, 1]); }
+      else if (r2 < 0.275) { const s2 = rr(0.35, 0.5); B.white.add(P.set(px, y, pz), qY(rnd() * 6.28, Q), new V3(s2, s2, s2), [1, 1, 1]); }
+      else if (r2 < 0.31) { const s2 = rr(0.3, 0.45); B['rosette' + (rnd() < 0.5 ? 0 : 1)].add(P.set(px, y, pz), qY(rnd() * 6.28, Q), new V3(s2, s2, s2), [rr(0.85, 1.05), rr(0.95, 1.05), rr(0.7, 0.9)]); }
+      else if (r2 < 0.36) {   // coussins de sedum, verts : accent au ras du sol
+        const s2 = rr(0.4, 0.6), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rr(-0.12, 0.12), rnd() * 6.28, rr(-0.12, 0.12)));
+        B.sedum.add(P.set(px, y + 0.02 + rnd() * 0.04, pz), q, new V3(s2, s2, s2), [0.5 * rr(0.85, 1.1), 0.68 * rr(0.85, 1.1), 0.32]);
+      }
+      else if (r2 < 0.365 + (pl.lush || 0)) shrub(px, y, pz, rr(0.22, 0.35) * (pl.lush ? 1.6 : 1), { dens: 80, card: 0.8, tint: [0.9, 1, 0.85] });   // lush : toiture-jardin arbustive
     }
   }
 

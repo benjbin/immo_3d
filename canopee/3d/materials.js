@@ -1193,6 +1193,7 @@ export function createMaterials(THREE, renderer) {
     M.cladding = std(pbrOf('mat:bardage', TILE.cladding), { name: 'cladding' });
     M.cladding.envMapIntensity = 0.7; // plus haut, le bardage vire au bleu marine sous le ciel
     M.cladding.userData.fixedEnv = true;
+    M.cladding.color.setScalar(1.7);   // anthracite au soleil : gris moyen, comme sur le rendu Blender de la façade (il sortait presque noir)
   }
 
   lap('Bardage');
@@ -1210,6 +1211,7 @@ export function createMaterials(THREE, renderer) {
   // --- Porte sectionnelle (rainures tous les 0,5 m) ---------------------------
   {
     M.garageDoor = std(pbrOf('mat:garage', TILE.garage), { name: 'garageDoor', metalness: 0.35 });
+    M.garageDoor.color.setScalar(1.6);
   }
 
   lap('Porte');
@@ -1245,17 +1247,18 @@ export function createMaterials(THREE, renderer) {
   // balade dehors (viewer.js) : un intérieur vu de la rue est bien plus sombre que le dehors (éclairement ≈ 10 %) ;
   // les pièces n'étant éclairées que par la lumière extérieure de la maquette, le vitrage les assombrit davantage
   M.glass.userData.uOut = { value: 0 };
+  M.glass.userData.uDayOut = { value: 0 };   // de jour, vu de dehors : vitrage sombre et réfléchissant (rendu Blender de la façade), posé par viewer.js
   M.glass.onBeforeCompile = (sh) => {
-    sh.uniforms.gOut = M.glass.userData.uOut;
-    sh.fragmentShader = 'uniform float gOut;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+    sh.uniforms.gOut = M.glass.userData.uOut; sh.uniforms.gDayOut = M.glass.userData.uDayOut;
+    sh.fragmentShader = 'uniform float gOut;\nuniform float gDayOut;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
       {
         float gNoV = clamp( dot( normalize( normal ), normalize( vViewPosition ) ), 0.0, 1.0 );
         float gF = 0.05 + 0.95 * pow( 1.0 - gNoV, 5.0 );   // verre extra-clair à couche : ~5 % de face
         gl_FragColor.rgb *= vec3( 0.93, 1.0, 0.97 );
-        gl_FragColor.a = clamp( mix( 0.16, 0.5, gOut ) + 0.84 * gF, 0.0, 0.97 );
+        gl_FragColor.a = clamp( mix( mix( 0.16, 0.5, gOut ), 0.86, gDayOut ) + 0.84 * gF, 0.0, 0.97 );
       }`);
   };
-  M.glass.customProgramCacheKey = () => 'glass-fresnel-v2';
+  M.glass.customProgramCacheKey = () => 'glass-fresnel-v4';
   M.glassRail = new THREE.MeshPhysicalMaterial({
     name: 'glassRail', color: 0x0e1714, metalness: 0, roughness: 0.05, envMapIntensity: 1.0, ior: 1.5,
     transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending,
@@ -1405,6 +1408,7 @@ export function createMaterials(THREE, renderer) {
   // --- Toiture végétalisée : mosaïque vert / olive / ocre / rouille ---------------------------
   {
     M.greenRoof = std(pbrOf('mat:greenRoof', TILE.greenRoof), { name: 'greenRoof' });
+    M.greenRoof.color.setRGB(0.27, 0.4, 0.27);   // substrat sombre sous la prairie de toiture (les taches ocre et rouille se lisaient comme une texture)
   }
 
   lap('Toiture');

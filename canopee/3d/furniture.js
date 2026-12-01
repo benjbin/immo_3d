@@ -520,7 +520,7 @@ export function createFurniture(THREE, K) {
   // 6 cm en fond), plage fine de 3 cm, trop-plein et bonde inox, bec mural et mitigeur sur la plage côté mur
   function bathTub(L = 1.7, W = 0.75) {
     const h = 0.56, rim = 0.035, ce = C(0xf7f6f2), depth = 0.42;
-    K.box('zellige', -L / 2, L / 2, 0.06, h - 0.03, W / 2 - 0.01, W / 2, C(0xffffff));         // tablier
+    K.box('tile', -L / 2, L / 2, 0.06, h - 0.03, W / 2 - 0.01, W / 2, C(0xffffff));            // tablier : même pierre que les murs
     K.box('lacquer', -L / 2, L / 2, 0, 0.06, -W / 2, W / 2 - 0.04, C(0x4a4744));
     // plage : anneau extrudé (rectangle extérieur, découpe aux angles arrondis)
     const rr = (sh, hw, hd, r) => { sh.moveTo(-hw + r, -hd); sh.lineTo(hw - r, -hd); sh.quadraticCurveTo(hw, -hd, hw, -hd + r); sh.lineTo(hw, hd - r); sh.quadraticCurveTo(hw, hd, hw - r, hd); sh.lineTo(-hw + r, hd); sh.quadraticCurveTo(-hw, hd, -hw, hd - r); sh.lineTo(-hw, -hd + r); sh.quadraticCurveTo(-hw, -hd, -hw + r, -hd); return sh; };
