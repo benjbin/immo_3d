@@ -226,7 +226,9 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     if (s.onBeforeCompile && s.customProgramCacheKey) { m.onBeforeCompile = s.onBeforeCompile; const ck = s.customProgramCacheKey(); m.customProgramCacheKey = () => ck + ':walk'; }
     // en visite, les doublages affleurent la face intérieure des façades : ils doivent toujours gagner
     // (sinon le bardage traverse en rayures sombres quand on bouge)
-    Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    // décalage constant seulement (facteur de pente à 0) : avec un facteur de pente, la tranche enterrée d'un pan de
+    // cloison, vue de biais, passait devant la face du pan voisin et dessinait un trait noir à chaque jonction
+    Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
     // logements vus de dehors (derrière les vitrages) : même matériau, lumière ramenée à celle d'une pièce vue de la
     // rue (cnpOut.x : part de l'éclairage extérieur ; cnpOutLamp : ambiance propre, lampes le soir). Nul en visite.
     lightPatch(m);
@@ -594,7 +596,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
         for (const sgn of [-1, 1]) {
           const f = c + sgn * t / 2, g0 = Math.min(f, f + sgn * E), g1 = Math.max(f, f + sgn * E);
           const pc = (s0, s1, y0, y1) => axis === 'x' ? B('skirt', s0, s1, y0, y1, g0, g1) : B('skirt', g0, g1, y0, y1, s0, s1);
-          pc(a - W2, a, 0, DOOR_H + W2); pc(b, b + W2, 0, DOOR_H + W2); pc(a - W2, b + W2, DOOR_H, DOOR_H + W2);
+          pc(a - W2, a + 0.008, 0, DOOR_H - 0.008); pc(b - 0.008, b + W2, 0, DOOR_H - 0.008); pc(a - W2, b + W2, DOOR_H - 0.008, DOOR_H + W2);   // montants arrêtés sous la traverse (plus de faces superposées dans les angles) ; le chambranle recouvre le chant de la fourrure (8 mm), qui dessinait une bande sombre
           // ébrasement (fourrure) dans l'épaisseur du mur
           if (sgn > 0) { if (axis === 'x') { B('skirt', a, a + 0.008, 0, DOOR_H, c - t / 2, c + t / 2); B('skirt', b - 0.008, b, 0, DOOR_H, c - t / 2, c + t / 2); B('skirt', a, b, DOOR_H - 0.008, DOOR_H, c - t / 2, c + t / 2); } else { B('skirt', c - t / 2, c + t / 2, 0, DOOR_H, a, a + 0.008); B('skirt', c - t / 2, c + t / 2, 0, DOOR_H, b - 0.008, b); B('skirt', c - t / 2, c + t / 2, DOOR_H - 0.008, DOOR_H, a, b); } }
         }

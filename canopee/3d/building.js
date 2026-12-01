@@ -696,7 +696,9 @@ export function createBuilding(THREE, M) {
     // édicule creux (débouché de l'escalier commun et palier de l'ascenseur visitables, parois intérieures dans lots.js) :
     // enveloppe de 15 cm, toiture, porte de service sur le côté est (z -11,1 → -10,0), ouverte et rabattue contre la façade
     const t = 0.15, DZ = [-11.1, -10.0], DH = DECK + 2.1;
-    box('cladding', ED_W.x0, ED_W.x0 + t, 12.3, 14.75, ED_W.z0, ED_Z[1]);                 // ouest
+    // ouest : 3 cm en saillie, au nu de la bande d'escalier — au nu de la façade, le bardage se battait avec l'enduit de
+    // l'acrotère (pointillés sombres) et la couvertine ressortait au travers
+    box('cladding', ED_W.x0 - 0.03, ED_W.x0 + t, 12.3, 14.75, ED_W.z0, ED_Z[1]);
     box('cladding', ED_W.x0 + t, e1, 12.3, 14.75, ED_W.z0, ED_W.z0 + t);                   // sud
     box('cladding', e1 - t, e1, 12.3, 14.75, ED_W.z0 + t, DZ[0]);                          // est, au sud de la porte
     box('cladding', e1 - t, e1, 12.3, 14.75, DZ[1], ED_Z[1] - 0.12);                       // est, au nord de la porte
