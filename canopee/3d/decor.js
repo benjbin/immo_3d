@@ -139,8 +139,9 @@ export function decorMaterials(THREE, M, std, opt = {}) {
   const brushed = set(paintOf('deco:brushed'), 0.09, 0.09, 1.2);
   const V2 = (v) => new THREE.Vector2(v, v);
   D.ceramic = std('decoCeramic', 0xffffff, reuse(satin, 0.37, 0.37, { roughness: 0.17, metalness: 0, normalScale: V2(0.035) }));   // sanitaires émaillés, vaisselle
+  D.fruit = std('decoFruit', 0xffffff, reuse(satin, 0.37, 0.37, { roughness: 0.4, metalness: 0, normalScale: V2(0.07) }));   // peau des fruits : satinée, léger grain
   const grain = paintOf('deco:grain');
-  D.stoneware = std('decoStoneware', 0xffffff, set(grain, 0.15, 0.15, 2, { roughness: 1, normalScale: new THREE.Vector2(0.3, 0.3) }));   // grain fin : relief discret (plus de piqué « bruit blanc »)  // grès mat (vases, pieds de lampe, pots)
+  D.stoneware = std('decoStoneware', 0xffffff, set(grain, 0.15, 0.15, 2, { roughness: 0.78, normalScale: new THREE.Vector2(0.11, 0.11) }));   // grain fin : relief discret (plus de piqué « bruit blanc »)  // grès mat (vases, pieds de lampe, pots)
   D.lacquer = std('decoLacquer', 0xffffff, { ...satin, roughness: 0.52, metalness: 0, normalScale: V2(0.1) });   // façades laquées mates
   D.skirt = std('decoSkirt', 0xf3f1ec, reuse(satin, 0.43, 0.43, { roughness: 0.62, normalScale: V2(0.12) }));     // plinthes, chambranles
   // --- métaux : noir thermolaqué (grain de poudre fin), laiton et inox brossés
@@ -149,6 +150,9 @@ export function decorMaterials(THREE, M, std, opt = {}) {
   D.steel = std('decoSteel', 0xbfc1c3, reuse(brushed, 0.11, 0.11, { roughness: 0.38, metalness: 1, normalScale: V2(0.18) }));
   D.glassBlack = std('decoGlassBlack', 0x0d0e10, reuse(satin, 0.61, 0.61, { roughness: 0.13, metalness: 0.1, normalScale: V2(0) }));   // vitrocéramique, porte de four : traces dans les reflets
   D.mirror = std('decoMirror', 0xe2e5e6, { roughness: 0.02, metalness: 1, envMapIntensity: 0.9 });
+  // téléviseur : dalle éteinte (verre noir brillant qui reflète la pièce) et coque en plastique noir mat
+  D.tvScreen = std('decoTvScreen', 0x07080a, { roughness: 0.09, metalness: 0, envMapIntensity: 1.0 });
+  D.tvBody = std('decoTvBody', 0x131416, { roughness: 0.6, metalness: 0 });
   D.glassClear = std('decoGlass', 0xeef4f2, { roughness: 0.05, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
   D.sheer = std('decoSheer', 0xfbf8f2, { ...set(linen, 0.12, 0.12, 0), roughness: 1, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
   // --- abat-jour et papier washi : lumière chaude diffusée (allumés)
@@ -175,6 +179,11 @@ export function decorMaterials(THREE, M, std, opt = {}) {
   D.art.map.repeat.set(1, 1);
   // --- tranches de livres (papier)
   D.paper = std('decoPaper', 0xf2ede2, { roughness: 0.9 });
+  // couvertures de livres (carton toilé mat) et tranche des pages (feuilles serrées : fines rayures dans l'épaisseur)
+  D.book = std('decoBook', 0xffffff, { roughness: 0.8 });
+  const pg = canvas(128, 8), pgc = pg.getContext('2d'); pgc.fillStyle = '#f4eee0'; pgc.fillRect(0, 0, 128, 8);
+  for (let i = 0; i < 128; i++) { const k = (Math.sin(i * 12.9898) * 43758.5453) % 1, a = 0.05 + 0.16 * Math.abs(k); pgc.fillStyle = `rgba(96,80,58,${(i % 2 ? a : a * 0.35).toFixed(3)})`; pgc.fillRect(i, 0, 1, 8); }
+  D.pages = std('decoPages', 0xffffff, { map: T(pg, 1, 1), roughness: 0.95 });
   // ombres de contact (décalques multiplicatifs sous les meubles)
   // empreinte floue d'un meuble vu de dessus (rectangle aux angles arrondis) : noyau serré sous le meuble + pénombre
   // large ; calculée une fois, posée en décalque multiplicatif sous chaque pièce (aucun coût par image)
@@ -395,7 +404,9 @@ export function createDecor(THREE, P, ctx = {}) {
   const C = (hex, j = 0) => { const c = new THREE.Color(hex); if (j) { const k = 1 + (R() - 0.5) * j; c.r *= k * (1 + (R() - 0.5) * j * 0.3); c.g *= k; c.b *= k * (1 + (R() - 0.5) * j * 0.3); } return [c.r, c.g, c.b]; };
   const WHITE = [1, 1, 1];
   let mirrorN = P.key * 100;                         // un maillage par miroir (repéré userData.mirror par lots.js)
-  const put = (mk, g, c = WHITE, keepUV = false) => { g.translate(0, fy, 0); P.push(mk, g, { tint: c, keepUV }); };
+  // ghost(fn) : objet retiré du décor — on rejoue ses tirages aléatoires sans rien poser, pour que le reste ne bouge pas
+  let mute = false; const ghost = (fn) => { mute = true; try { fn(); } finally { mute = false; } };
+  const put = (mk, g, c = WHITE, keepUV = false) => { if (mute) return; g.translate(0, fy, 0); P.push(mk, g, { tint: c, keepUV }); };
   const rot = (g, o) => { if (o.rz) g.rotateZ(o.rz); if (o.rx) g.rotateX(o.rx); if (o.ry) g.rotateY(o.ry); return g; };
   // --- primitives (y depuis le sol fini)
   const box = (mk, x0, x1, y0, y1, z0, z1, c, o = {}) => {
@@ -483,6 +494,8 @@ export function createDecor(THREE, P, ctx = {}) {
   const disc = (mk, r, x, y, z, col, seg = 32) => { const g = new THREE.CircleGeometry(r, seg); g.rotateX(-Math.PI / 2); g.translate(x, y, z); put(mk, g, col); };
   // ombre de contact sous un objet (décalque) : centre, demi-largeurs
   const contact = (x, z, w, d, y = 0.007, ry = 0) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); if (ry) g.rotateY(ry); g.translate(x, y, z); put('contact', g, WHITE, true); };
+  // ombre douce au pied d'un petit objet posé sur un meuble (décalque générique : non absorbé par l'empreinte du meuble)
+  const softShadow = (x, z, d, y) => { const g = new THREE.PlaneGeometry(d, d); g.rotateX(-Math.PI / 2); g.translate(x, y, z); g.userData.contactGeneric = true; put('contact', g, WHITE, true); };
   // version « plan » d'un volume haut : boîte coupée à 1,2 m + tranche sombre
   const tallPlan = (mk, x0, x1, z0, z1, c) => P.planOnly(() => { box(mk, x0, x1, 0, CUT - 0.01, z0, z1, c); const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, CUT + 0.003, (z0 + z1) / 2); put('cut', g); });
   const walk = (fn) => P.walkOnly(fn);
@@ -513,31 +526,77 @@ export function createDecor(THREE, P, ctx = {}) {
   function bookStack(x, y0, z, n, ry = 0, big = false) { let y = y0; for (let i = 0; i < n; i++) { const w = big ? 0.26 + R() * 0.08 : 0.15 + R() * 0.05, d = big ? 0.2 + R() * 0.06 : 0.21 + R() * 0.03, t = big ? 0.025 + R() * 0.02 : 0.018 + R() * 0.02; y += book(x + jit(0.02), y, z + jit(0.02), w, d, t, ry + jit(0.25)); } return y; }
   // rangée de livres debout (le long de x local), hauteur ~ 0.2–0.3
   function bookRow(x0, x1, y0, z, ry = 0, lean = true) {
-    let x = x0; const S = Math.sin(ry), Co = Math.cos(ry);
+    // chaque livre : deux plats et un dos (couverture), bloc de pages en retrait visible par le dessus, étiquette de titre
+    // sur les dos épais ; dos alignés vers l'avant de la tablette (+z), profondeurs inégales vers le mur
+    let x = x0; const zf = z + 0.078, h01 = (n) => { const q = Math.sin(n * 127.1 + 3.7) * 43758.5453; return q - Math.floor(q); };
+    const part = (mk, lx, ly, lz, w, h, d, col, uv) => { const gg = new THREE.BoxGeometry(w, h, d); gg.translate(lx, ly, lz); gg.rotateY(ry); gg.translate(0, y0, 0); put(mk, gg, col, uv); };
     while (x < x1 - 0.03) {
-      const t = 0.018 + R() * 0.03, h = 0.18 + R() * 0.11, d = 0.14 + R() * 0.06, cc = C(pick(BOOKC), 0.12);
+      const t = 0.018 + R() * 0.03, h = 0.18 + R() * 0.11, d0 = 0.14 + R() * 0.06, cc = C(pick(BOOKC), 0.12);
       if (x + t > x1) break;
-      const lx = x + t / 2, wx = z + 0;
-      const gg = new THREE.BoxGeometry(t, h, d); gg.translate(0, h / 2, 0); gg.rotateY(ry); gg.translate(lx * Co + wx * S, y0, -lx * S + wx * Co); put('lacquer', gg, cc);
+      const k = h01(x * 53 + z * 17 + y0), hard = k < 0.6, ct = hard ? 0.0022 : 0.0009, ins = hard ? 0.0035 : 0.0006;
+      const d = 0.118 + (d0 - 0.14) / 0.06 * 0.04, f = zf - 0.006 * h01(k * 91), lx = x + t / 2, zc = f - d / 2;
+      part('book', lx - t / 2 + ct / 2, h / 2, zc, ct, h, d, cc); part('book', lx + t / 2 - ct / 2, h / 2, zc, ct, h, d, cc);
+      part('book', lx, h / 2, f - ct / 2, t - 2 * ct, h, ct, cc);
+      part('pages', lx, h / 2, zc - ct / 2 + (hard ? 0.002 : 0), t - 2 * ct, h - 2 * ins, d - ct - (hard ? 0.004 : 0), WHITE, true);
+      // dos bombé des livres reliés (arc lissé : la lumière tourne sur le dos), filets et pièce de titre qui suivent la courbe
+      const lum = cc[0] * 0.3 + cc[1] * 0.59 + cc[2] * 0.11, mix = (q) => cc.map((v) => (lum > 0.25 ? v * (1 - q) : v + (0.9 - v) * q));
+      const bul = hard ? 0.0016 + t * 0.07 : 0.0004, Rr = (t * t / 4 + bul * bul) / (2 * bul), an = Math.asin(Math.min(1, t / 2 / Rr));
+      const arc = (yc, hh, col, dr = 0, kx = 1) => { const gg = new THREE.CylinderGeometry(Rr + dr, Rr + dr, hh, 8, 1, true, -an * kx, 2 * an * kx); gg.translate(lx, yc, f - Rr * Math.cos(an)); gg.rotateY(ry); gg.translate(0, y0, 0); put('book', gg, col); };
+      arc(h / 2, h, cc);
+      const q1 = h01(k * 37), q2 = h01(k * 13), q3 = h01(k * 7);
+      if (hard && q1 < 0.7) { arc(h * 0.9, 0.0025, mix(0.45), 0.0003); arc(h * 0.1, 0.0025, mix(0.45), 0.0003); }
+      if (t > 0.022 && q2 < 0.6) arc(h * (0.62 + 0.14 * q3), 0.016 + 0.02 * q1, mix(0.5), 0.0003, 0.78);
+      else if (q2 > 0.8) arc(h * (0.3 + 0.3 * q3), h * (0.18 + 0.2 * q1), mix(0.3), 0.0003, 0.3);
       x += t + 0.001;
       if (lean && R() < 0.04) x += 0.04;
     }
   }
+  // profil de révolution adouci : courbe passant par les points (plus de facettes ni d'arêtes vives)
+  const smoothProf = (pts, per = 6) => new THREE.SplineCurve(pts.map(([r, y]) => new V2(r, y))).getPoints((pts.length - 1) * per).map((q) => [Math.max(0, q.x), Math.max(0, q.y)]);
+  // vases tournés : paroi fine, lèvre arrondie, col ouvert (on voit l'intérieur), 48 côtés
   function vase(x, y0, z, kind = 0, c = 0xe9e2d6, mk = 'stoneware') {
-    const prof = [
-      [[0, 0], [0.06, 0], [0.085, 0.05], [0.09, 0.12], [0.07, 0.2], [0.035, 0.26], [0.03, 0.3], [0.04, 0.31], [0.0, 0.31]],          // amphore
-      [[0, 0], [0.07, 0], [0.11, 0.06], [0.11, 0.1], [0.06, 0.16], [0.05, 0.17], [0, 0.17]],                                          // boule basse
-      [[0, 0], [0.04, 0], [0.05, 0.1], [0.045, 0.26], [0.05, 0.38], [0.0, 0.38]],                                                  // soliflore haut
-      [[0, 0], [0.1, 0], [0.16, 0.05], [0.17, 0.07], [0, 0.07]],                                                                   // coupe
+    if (kind === 3) { bowl(x, y0, z, 0.17, c, mk, 0.42); return 0.07; }                                                       // coupe
+    const out = [
+      [[0, 0], [0.052, 0], [0.074, 0.022], [0.088, 0.075], [0.088, 0.125], [0.07, 0.195], [0.042, 0.248], [0.031, 0.282], [0.036, 0.306]],   // amphore
+      [[0, 0], [0.062, 0], [0.098, 0.03], [0.112, 0.078], [0.1, 0.122], [0.066, 0.152], [0.05, 0.166]],                                    // boule basse
+      [[0, 0], [0.036, 0], [0.048, 0.03], [0.05, 0.11], [0.044, 0.25], [0.043, 0.33], [0.05, 0.376]],                                      // soliflore haut
     ][kind];
-    lathe(mk, prof, x, y0, z, C(c, 0.05), { seg: 26 });
-    return prof[prof.length - 1][1];
+    const [rm, ym] = out[out.length - 1];
+    const prof = [...out, [rm - 0.0045, ym + 0.004], [rm - 0.0095, ym - 0.002], [Math.max(0.012, rm - 0.012), ym - 0.045], [0, ym - 0.06]];
+    lathe(mk, smoothProf(prof), x, y0, z, C(c, 0.05), { seg: 48 });
+    softShadow(x, z, out[1][0] * 8, y0 + 0.003);
+    return ym + 0.004;
   }
   // branchages secs dans un vase (tiges fines + petits rameaux)
-  function bowl(x, y0, z, r = 0.12, c = 0xe8e0d2, mk = 'stoneware') { lathe(mk, [[0, 0], [r * 0.45, 0], [r * 0.85, r * 0.25], [r, r * 0.5], [r * 0.96, r * 0.52], [r * 0.8, r * 0.28], [0, r * 0.1]], x, y0, z, C(c, 0.06), { seg: 30 }); }
+  // bol tourné : pied, galbe, lèvre arrondie de 6 mm, creux réel ; k = hauteur / rayon
+  function bowl(x, y0, z, r = 0.12, c = 0xe8e0d2, mk = 'stoneware', k = 0.53) {
+    const P0 = [[0, 0], [0.36, 0], [0.45, 0.03], [0.66, 0.14], [0.86, 0.3], [0.97, 0.44], [1.0, 0.52], [0.985, 0.535], [0.955, 0.52], [0.9, 0.41], [0.76, 0.25], [0.5, 0.125], [0.25, 0.088], [0, 0.08]];
+    lathe(mk, smoothProf(P0.map(([a, b]) => [a * r, b * r * k / 0.53])), x, y0, z, C(c, 0.06), { seg: 48 });
+    softShadow(x, z, r * 4.4, y0 + 0.003);
+  }
   function candle(x, y0, z, h = 0.12) { cyl('lacquer', 0.035, 0.035, h, x, y0, z, C(0xf2ece0)); cyl('black', 0.002, 0.002, 0.01, x, y0 + h, z, WHITE, { seg: 4 }); }
   function tray(x, y0, z, w, d, ry = 0, mk = 'oak', c = WHITE) { slab(mk, w, d, 0.012, 0.05, x, y0, z, c, { ry, bevel: 0.003 }); const t = 0.012; slab(mk, w, d, 0.006, 0.05, x, y0 + 0.012, z, c, { ry }); return y0 + t; }
-  function fruitBowl(x, y0, z) { bowl(x, y0, z, 0.16, 0xd8cfc0, 'stoneware'); for (let i = 0; i < 5; i++) { const a = i * 1.3 + R(), r = 0.06 * (i ? 1 : 0); sq('ceramic', 0.035, 0.034, 0.035, x + Math.cos(a) * r, y0 + 0.07 + (i ? 0 : 0.02), z + Math.sin(a) * r, C(pick([0xd8a03a, 0xb3402a, 0xc7c25a]), 0.15), { e1: 1, e2: 1, nu: 10, nv: 6 }); } }
+  // fruits tournés (pomme à cuvettes et queue, orange aplatie, citron couché) : plus de boules à facettes
+  function fruit(kind, x, y, z, c, ry = 0, tilt = 0) {
+    const r = 0.036;
+    if (kind === 'apple') {
+      const pf = smoothProf([[0, 0.011], [0.008, 0.004], [0.018, 0], [0.028, 0.006], [0.0352, 0.022], [0.037, 0.038], [0.033, 0.052], [0.024, 0.061], [0.014, 0.063], [0.006, 0.058], [0, 0.051]]);
+      lathe('fruit', pf, x, y - 0.032, z, C(c, 0.06), { seg: 28, rx: tilt, ry });
+      cyl('oak', 0.0012, 0.0016, 0.022, x + Math.sin(ry) * tilt * 0.05, y + 0.02, z + Math.cos(ry) * tilt * 0.05, C(0x5a4030), { seg: 5 });
+    } else if (kind === 'lemon') {
+      const pf = smoothProf([[0, 0], [0.005, 0.003], [0.016, 0.014], [0.0255, 0.032], [0.0262, 0.046], [0.018, 0.064], [0.007, 0.076], [0, 0.08]]);
+      const g = new THREE.LatheGeometry(pf.map(([a, b]) => new V2(a, b - 0.04)), 24); g.rotateZ(Math.PI / 2); g.rotateY(ry); g.translate(x, y - 0.008, z); put('fruit', g, C(c, 0.05));
+    } else {
+      const pf = []; for (let i = 0; i <= 12; i++) { const t = Math.PI * i / 12; pf.push([r * Math.sin(t), r * 0.93 * (1 - Math.cos(t))]); }
+      lathe('fruit', pf, x, y - r * 0.93, z, C(c, 0.05), { seg: 28, rx: tilt, ry });
+    }
+  }
+  function fruitBowl(x, y0, z) {
+    bowl(x, y0, z, 0.16, 0xd8cfc0, 'stoneware');
+    const a0 = R() * 6.28, kinds = [['orange', 0xd8842c], ['apple', 0xa5332a], ['lemon', 0xdcbb3c], ['apple', 0xb4b24c]];
+    kinds.forEach(([k, c], i) => { const a = a0 + i * 1.32; fruit(k, x + Math.cos(a) * 0.062, y0 + 0.054, z + Math.sin(a) * 0.062, c, R() * 6.28, jit(0.3)); });
+    fruit('orange', x + 0.004, y0 + 0.093, z - 0.003, 0xdc8a30, R() * 6.28, 0);
+  }
 
   // ------------------------------------------------------------ végétal modélisé (passe 2)
   // Feuille = bande maillée le long de la nervure (largeur selon x, longueur selon +z, face vers +y),
@@ -899,8 +958,10 @@ export function createDecor(THREE, P, ctx = {}) {
   function wardrobe(w, d = 0.6, o = {}) {
     const hT = H - 0.005, col = C(o.col || 0xece7de, 0.01), n = Math.max(2, Math.round(w / 0.5));
     walk(() => {
-      box('lacquer', -w / 2, w / 2, 0, hT, -d / 2, d / 2 - 0.02, col);
-      box('lacquer', -w / 2 + 0.01, w / 2 - 0.01, 0, 0.08, d / 2 - 0.05, d / 2 - 0.02, col.map(v => v * 0.7));
+      // caisson posé sur une plinthe en retrait de 5 cm (le caisson descendait jusqu'au sol dans le même plan que la
+      // plinthe : les deux faces superposées scintillaient en damier gris sous les portes)
+      box('lacquer', -w / 2, w / 2, 0.08, hT, -d / 2, d / 2 - 0.02, col);
+      box('lacquer', -w / 2 + 0.01, w / 2 - 0.01, 0, 0.08, -d / 2, d / 2 - 0.07, col.map(v => v * 0.7));
       for (let i = 0; i < n; i++) {
         const x0 = -w / 2 + i * w / n + 0.0015, x1 = x0 + w / n - 0.003;
         rbb('lacquer', x0, x1, 0.085, hT - 0.003, d / 2 - 0.02, d / 2, 0.002, col, { seg: 1 });
@@ -1029,15 +1090,21 @@ export function createDecor(THREE, P, ctx = {}) {
       for (let i = 0; i < np; i++) {
         const x = (i - (np - 1) / 2) * (w / np), s1 = Math.min(0.63, w / np - 0.03), t1 = 0.24 + jit(0.05), s2 = Math.min(0.66, w / np - 0.04), t2 = 0.74 + jit(0.12);
         const c2 = [x + jit(0.04), top + 0.012 + 0.21 * Math.cos(t2) + 0.035, z0 + 0.33 + jit(0.02)];
-        fxPillow('cloth', x + jit(0.02), top + (s1 / 2) * Math.cos(t1), zh + 0.075 + (s1 / 2) * Math.sin(t1), s1, 0.25, sheetC, { tilt: t1, ry: jit(0.07), roll: jit(0.05), chop: 0.12 + R() * 0.12, planes: pl, n: 20, press: [{ c: [c2[0], c2[1] + 0.03, c2[2] - 0.08], r: 0.3, dir: [0, -0.15, -1], k: 0.03 }] });
-        fxPillow('cloth', c2[0], c2[1], c2[2], s2, 0.2, C(o.pillow2 || PAL.linenOat, 0.03), { h: 0.42, tilt: t2, ry: jit(0.09), roll: jit(0.06), slump: 0.3, planes: [[0, 1, 0, top + 0.012]], n: 18 });
+        // oreillers sculptés dans Blender (outils/meubles/oreillers.py : taies gonflées puis lâchées contre la tête de lit), deux
+        // formes en alternance, teinte de la taie de devant selon la chambre ; les oreillers générés par code servent de doublure
+        const pid = 'canopee_oreillers' + (i % 2 ? '_b' : '') + ({ [PAL.linenSand]: '_sable', [PAL.linenOat]: '_avoine', [PAL.linenGreige]: '_grege', [PAL.linenStone]: '' }[o.pillow2 || PAL.linenOat] ?? '_avoine');
+        const pw = Math.min(0.66, w / np - 0.03);
+        P.model(pid, { fit: { w: pw }, x, y: top + 0.004, z: zh + 0.34 * pw / 0.66, collide: false }, () => {
+          fxPillow('cloth', x + jit(0.02), top + (s1 / 2) * Math.cos(t1), zh + 0.075 + (s1 / 2) * Math.sin(t1), s1, 0.25, sheetC, { tilt: t1, ry: jit(0.07), roll: jit(0.05), chop: 0.12 + R() * 0.12, planes: pl, n: 20, press: [{ c: [c2[0], c2[1] + 0.03, c2[2] - 0.08], r: 0.3, dir: [0, -0.15, -1], k: 0.03 }] });
+          fxPillow('cloth', c2[0], c2[1], c2[2], s2, 0.2, C(o.pillow2 || PAL.linenOat, 0.03), { h: 0.42, tilt: t2, ry: jit(0.09), roll: jit(0.06), slump: 0.3, planes: [[0, 1, 0, top + 0.012]], n: 18 });
+        });
       }
     } else for (let i = 0; i < np; i++) { const x = (i - (np - 1) / 2) * (w / np); pillow(x + jit(0.02), top + 0.34, z0 + 0.16, Math.min(0.64, w / np - 0.03), 0.27, sheetC, { rx: -Math.PI / 2 + 0.27 + jit(0.05), rz: jit(0.06), e2: 0.24, puff: 0.42, crease: 0.16, wob: 0.006 }); pillow(x + jit(0.03), top + 0.2, z0 + 0.38, Math.min(0.6, w / np - 0.05) * 0.93, 0.19, C(o.pillow2 || PAL.linenOat, 0.03), { rx: -Math.PI / 2 + 0.6, rz: jit(0.05), puff: 0.32, crease: 0.12 }); }
     if (o.bolster) { // traversin : cylindre rembourré, extrémités bombées et passepoilées
       const bl = w - 0.2, br = 0.085, bc = C(o.bolster, 0.03);
-      lathe('textile', [[0, -bl / 2], [br * 0.75, -bl / 2 + 0.004], [br * 0.97, -bl / 2 + 0.03], [br, -bl / 2 + 0.06], [br * 1.02, 0], [br, bl / 2 - 0.06], [br * 0.97, bl / 2 - 0.03], [br * 0.75, bl / 2 - 0.004], [0, bl / 2]], 0, top + 0.11, z0 + 0.6, bc, { rz: Math.PI / 2, seg: 28 });
-      for (const sx of [-1, 1]) torus('textile', br * 0.97, 0.004, sx * (bl / 2 - 0.03), top + 0.11, z0 + 0.6, bc.map(v => v * 0.88), { rz: Math.PI / 2, seg: 32, rad: 4 });
-    } else if (fxPillow) fxPillow('textile', jit(0.12), top + 0.2, z0 + 0.6, 0.46, 0.17, C(o.accent || PAL.terracotta, 0.03), { h: 0.3, tilt: 0.95, ry: jit(0.2), roll: jit(0.1), planes: [[0, 1, 0, top + 0.085]], n: 16 });
+      lathe('textile', [[0, -bl / 2], [br * 0.75, -bl / 2 + 0.004], [br * 0.97, -bl / 2 + 0.03], [br, -bl / 2 + 0.06], [br * 1.02, 0], [br, bl / 2 - 0.06], [br * 0.97, bl / 2 - 0.03], [br * 0.75, bl / 2 - 0.004], [0, bl / 2]], 0, top + 0.11, z0 + 0.84, bc, { rz: Math.PI / 2, seg: 28 });
+      for (const sx of [-1, 1]) torus('textile', br * 0.97, 0.004, sx * (bl / 2 - 0.03), top + 0.11, z0 + 0.84, bc.map(v => v * 0.88), { rz: Math.PI / 2, seg: 32, rad: 4 });
+    } else if (fxPillow) fxPillow('textile', jit(0.12), top + 0.2, z0 + 0.84, 0.46, 0.17, C(o.accent || PAL.terracotta, 0.03), { h: 0.3, tilt: 0.95, ry: jit(0.2), roll: jit(0.1), planes: [[0, 1, 0, top + 0.085]], n: 16 });
     else pillow(0, top + 0.16, z0 + 0.62, 0.44, 0.15, C(o.accent || PAL.terracotta), { rx: -Math.PI / 2 + 0.6, rz: 0.04 });
     // plaid épais plié en travers au pied : épouse la couette (décalé selon sa normale), retombe moins bas qu'elle
     const tW = 2 * hw + 2 * hang, tL = len + hangF, tdrop = 0.19, tz0 = L - 0.52 + z0 - zA, tdz = 0.44;
@@ -1062,6 +1129,19 @@ export function createDecor(THREE, P, ctx = {}) {
 
   // ------------------------------------------------------------ murs : œuvres, miroirs, patères, interrupteurs
   // tableau encadré sur un mur : face vers +z local, dos à z = 0 ; (cx, cy) centre, w × h
+  // téléviseur mural éteint (dos au mur z = 0), w = largeur de la coque, format 16:9 : support mural, coque arrondie mince,
+  // dalle noire à bord fin, bandeau bas un peu plus épais avec le voyant de veille
+  function tv(cx, cy, w = 1.12) {
+    walk(() => {
+      const bz = 0.006, chin = 0.014, h = (w - 2 * bz) * 9 / 16 + bz + chin, y0 = cy - h / 2, y1 = cy + h / 2, K = C(0xffffff);
+      box('tvBody', cx - 0.2, cx + 0.2, cy - 0.12, cy + 0.12, 0, 0.024, K);                                  // support mural
+      rbb('tvBody', cx - w * 0.36, cx + w * 0.36, y0 + h * 0.12, y0 + h * 0.62, 0.02, 0.05, 0.012, K, { seg: 3 });   // bloc électronique au dos
+      rbb('tvBody', cx - w / 2, cx + w / 2, y0, y1, 0.042, 0.058, 0.004, K, { seg: 3 });                          // coque de la dalle
+      const g = new THREE.PlaneGeometry(w - 2 * bz, h - bz - chin); g.translate(cx, y0 + chin + (h - bz - chin) / 2, 0.0584); put('tvScreen', g, K);
+      box('tvBody', cx - 0.03, cx + 0.03, y0 - 0.006, y0 + 0.002, 0.046, 0.056, K);                           // capteur sous le bandeau
+      const led = new THREE.PlaneGeometry(0.004, 0.0025); led.translate(cx, y0 - 0.002, 0.0562); put('paper', led, C(0xb02a22));
+    });
+  }
   function art(cx, cy, w, h, idx, o = {}) {
     walk(() => {
       const fw = o.fw ?? 0.025, fd = 0.03, mat = o.mat ?? 0.06, frame = o.frame || 'oak', fc = C(o.fc || (frame === 'oak' ? 0xc39d73 : 0xffffff));
@@ -1392,7 +1472,9 @@ export function createDecor(THREE, P, ctx = {}) {
   // dressing ouvert : montants chêne, penderie, étagères, piles de linge, boîtes
   function dressing(L, d = 0.55) {
     const oak = C(0xf6eee4, 0.03), n = Math.max(2, Math.round(L / 0.8));
-    walk(() => {
+    // Meuble entier sculpté dans Blender (outils/meubles/dressing.py) : caisson en chêne à fond et tiroirs, tringles, vêtements
+    // simulés en tissu, linge plié, boîtes, ombres propres cuites. L'ancien dressing généré sert de doublure au chargement.
+    walk(() => { P.model('canopee_dressing', { fit: { w: L, h: H - 0.01, d: 0.59 }, x: 0, y: 0, z: 0.295, collide: false }, () => {
       for (let i = 0; i <= n; i++) { const x = -L / 2 + i * L / n; box('oak', x - 0.012, x + 0.012, 0, H - 0.01, 0, d, oak); }
       for (let i = 0; i < n; i++) {
         const x0 = -L / 2 + i * L / n + 0.012, x1 = x0 + L / n - 0.024;
@@ -1402,16 +1484,21 @@ export function createDecor(THREE, P, ctx = {}) {
           tube('steel', [[x0, yr, d / 2], [x1, yr, d / 2]], 0.01, C(0x2a2a2a), { seg: 2 });
           // section courte (chemises, vestes, pantalons pliés) au-dessus des boîtes ; section longue (robes, manteaux)
           const long = i > 0, kinds = long ? ['dress', 'coat', 'dress', 'shirt', 'coat', 'dress'] : ['shirt', 'shirt', 'jacket', 'pants', 'shirt', 'jacket', 'pants', 'shirt'];
-          let x = x0 + 0.05, k = 0;
-          while (x < x1 - 0.04) { const kd = kinds[k++ % kinds.length]; garment(x, yr, d / 2, kd, C(pick(kd === 'coat' || kd === 'jacket' ? [0x3d3a36, 0x5f6b72, 0x8a7a62, 0x2f3a48] : [0xe8e2d6, 0xc8bba5, 0xf3efe8, 0x9aa3a8, 0xb8684a, 0x7d8a6c, 0xd9b99a]), 0.06)); x += (kd === 'coat' || kd === 'jacket' ? 0.085 : 0.06) + R() * 0.03; }
+          // vêtements sculptés dans Blender (outils/meubles/penderie.py : patrons épinglés sur cintres puis lâchés sous la gravité) ;
+          // ceux générés par code servent de doublure pendant le chargement. Sommet du crochet posé sur la tringle.
+          const gh = long ? 1.179 : 0.824;
+          {
+            let x = x0 + 0.05, k = 0;
+            while (x < x1 - 0.04) { const kd = kinds[k++ % kinds.length]; garment(x, yr, d / 2, kd, C(pick(kd === 'coat' || kd === 'jacket' ? [0x3d3a36, 0x5f6b72, 0x8a7a62, 0x2f3a48] : [0xe8e2d6, 0xc8bba5, 0xf3efe8, 0x9aa3a8, 0xb8684a, 0x7d8a6c, 0xd9b99a]), 0.06)); x += (kd === 'coat' || kd === 'jacket' ? 0.085 : 0.06) + R() * 0.03; }
+          }
           if (!long) { // boîtes à chaussures en carton lin et panier en jonc sous les vêtements courts
             for (let b = 0; b < 2; b++) rbb('cloth', x0 + 0.04 + b * 0.3, x0 + 0.31 + b * 0.3, 0.07, 0.25, 0.1, 0.45, 0.01, C(b ? 0xd9cdb5 : 0xc8bba5, 0.04));
             rbb('cloth', x0 + 0.06, x0 + 0.29, 0.25, 0.42, 0.12, 0.43, 0.01, C(0xe4dac8, 0.04));
             basket(x1 - 0.17, d / 2, 0.14, 0.3, { linen: PAL.linenStone });
-          } else for (let s2 = 0; s2 < 3; s2++) shoes(x0 + 0.14 + s2 * 0.24, d / 2 + 0.05, Math.PI / 2 + jit(0.3), s2 % 2);
+          } else for (let s2 = 0; s2 < 3; s2++) shoes(0, 0, jit(0.3), s2 % 2, 0, false);   // chaussures retirées du dressing (formes trop sommaires)
         } else for (let y = 0.07; y < H - 0.5; y += 0.36) { box('oak', x0, x1, y + 0.34, y + 0.36, 0, d, oak); for (let x = x0 + 0.02; x < x1 - 0.2; x += 0.24) { let yy = y + 0.36; const nk = 2 + Math.floor(R() * 4), wv = 0.2 + R() * 0.04, dx = jit(0.02), base = pick([0xe8e2d6, 0xc8bba5, 0x9aa3a8, 0xf3efe8, 0xd9b99a, 0x2f3a48, 0x7d8a6c]); if (R() < 0.18) { basket(x + 0.11, d / 2, 0.1, 0.22, { col: 0xb89a6c }); continue; } for (let k = 0; k < nk; k++) { const t = 0.03 + R() * 0.03; rbb('cloth', x + dx + jit(0.012), x + dx + wv, yy, yy + t, 0.08 + jit(0.02), d - 0.05, 0.012 + R() * 0.008, C(R() < 0.6 ? base : pick([0xe8e2d6, 0xc8bba5, 0xf3efe8]), 0.06)); yy += t; } } }
       }
-    });
+    }); });
     tallPlan('oak', -L / 2, L / 2, 0, d, oak);
   }
 
@@ -1514,8 +1601,10 @@ export function createDecor(THREE, P, ctx = {}) {
     });
   }
   // paire de chaussures posée (baskets toile ou mocassins), centre (x, z), orientée ry
-  function shoes(x, z, ry = 0, kind = 0, y0 = 0) {
+  // draw = false : paire retirée, on ne garde que le tirage aléatoire (le reste du décor ne bouge pas)
+  function shoes(x, z, ry = 0, kind = 0, y0 = 0, draw = true) {
     const col = C(kind ? 0x5a3e2c : 0xefebe3, 0.04), so = C(kind ? 0x2a2522 : 0xd9d2c4);
+    if (!draw) return;
     for (const s of [-1, 1]) {
       const dx = s * 0.06, dz = s * 0.02, cs = Math.cos(ry), sn = Math.sin(ry), px = x + dx * cs + dz * sn, pz = z - dx * sn + dz * cs, rr = ry + s * 0.05;
       rbb('ceramic', px - 0.047, px + 0.047, y0, y0 + 0.02, pz - 0.132, pz + 0.132, 0.008, so, { ry: rr });
@@ -1643,13 +1732,13 @@ export function createDecor(THREE, P, ctx = {}) {
     runner, placeSetting, bookcase, romanBlind, linenPanels, pendant, pothos, basket, hookTowel, rollHolder, shoes,
     bathTub, consoleTable, dressing, strelitzia, herbs, leaf, stem, pleated, thickSheet,
     R, C, PAL, WHITE, box, rb, rbb, cyl, lathe, tube, torus, sq, sheet, slab, disc, contact, walk, at,
-    book, bookStack, bookRow, vase, branches, bowl, candle, tray, fruitBowl, leafCard, pot, figTree, oliveTree, snakePlant,
+    tv, book, bookStack, bookRow, vase, branches, bowl, candle, tray, fruitBowl, leafCard, pot, figTree, oliveTree, snakePlant,
     tableLamp, floorLamp, akari, dome, pillow, rugF, plaidOverArm, foldedThrow,
     sofa, armchair, chair, barStool, coffeeTable, sideTable, roundTable, rectTable, tableDecor, sideboard, wardrobe, wallShelf, bench, desk, nightstand, bed,
     art, roundMirror, rectMirror, pegRail, sheers, drapes,
     baseRun, tallUnit, wallUnits, splash, island, counterDecor, dishes,
     vanity, wc, towelRail, glassPanel, showerHead, tileWall, spotCeil, showerDrain, showerShelf, tallPlan,
-    model: (id, o, proxy) => P.model(id, o, proxy),
+    model: (id, o, proxy) => P.model(id, o, proxy), ghost,
     put, seamLoop, fallOf,
   };
   // mobilier « catalogue » de furniture.js : canapé, chaise wishbone, table chêne, robinet
@@ -1739,7 +1828,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
     one(() => at(TX, TZ, V.table === 'oval' ? PI / 2 : 0, () => {
       if (V.table === 'oval') {
         D.ovalTable(1.7, 0.9);
-        for (const sx of [-1, 1]) for (const zz of [-0.4, 0.4]) at(zz, sx * 0.63, sx > 0 ? PI : 0, () => D.chair({ seat: V.chairSeat }));
+        for (const sx of [-1, 1]) for (const zz of [-0.4, 0.4]) at(zz, sx * 0.63, sx > 0 ? PI : 0, () => M3('chaise_bambou', { h: 0.85 }, () => D.chair({ seat: V.chairSeat })));
         D.tableDecor(0.1, 0); D.placeSetting(-0.42, 0.755, 0.24, 0); D.placeSetting(0.42, 0.755, -0.24, PI);
       } else {
         const r = V.table === 'trav' ? 0.55 : 0.6, c = V.table === 'trav' ? 0.48 : 0.5;
@@ -1767,13 +1856,14 @@ export function furnishUpper(THREE, P, D, o = {}) {
       D.herbs(0.62, 0.9, -0.2, 0xb8684a); D.herbs(0.45, 0.9, -0.23, 0xe8e0d2);
     });
     tall(-0.33, -7.26, 0, () => { at(-0.3, 0, 0, () => D.tallUnit(0.6, 'oven')); at(0.3, 0, 0, () => D.tallUnit(0.6, 'fridge')); });
-    // îlot 1,30 m remonté de 30 cm (z −5,2) : passage îlot / canapé ≈ 70 cm, tabourets hors du tour de table
-    at(1.15, -5.2, 0, () => {
-      D.island(1.3, 0.95, { front: 'oak', over: 0.25, top: 'stone' });
-      D.fruitBowl(-0.25, 0.91, -0.1); M3(lv === 3 ? 'ceramic_vase_01' : 'ceramic_vase_02', { h: 0.28 }, () => D.vase(0.35, 0.91, -0.1, 0, 0xe8dfd0), { x: 0.35, y: 0.91, z: -0.1, collide: false }); D.branches(0.35, 0.91 + 0.26, -0.1, 0.5, 5);
+    // îlot compact 1,00 × 0,85 m : au moins 80 cm de passage partout (allée de travail 78 cm, bout de cloison 82 cm,
+    // canapé 1,00 m, chaises du coin repas 73 cm) — à 1,30 m il ne laissait que 33 cm devant l'entrée du séjour
+    at(0.97, -4.9, 0, () => {
+      D.island(1.0, 0.85, { front: 'oak', over: 0.2, top: 'stone' });
+      D.fruitBowl(-0.2, 0.91, -0.08); M3(lv === 3 ? 'ceramic_vase_01' : 'ceramic_vase_02', { h: 0.28 }, () => D.vase(0.27, 0.91, -0.08, 0, 0xe8dfd0), { x: 0.27, y: 0.91, z: -0.08, collide: false }); D.branches(0.27, 0.91 + 0.26, -0.08, 0.5, 5);
     });
     // tabourets de l'îlot retirés (demande du 30/11/2026)
-    D.dome(0.82, -5.2, 1.68, 0.13, V.domes); D.dome(1.48, -5.2, 1.68, 0.13, V.domes);
+    D.dome(0.72, -4.9, 1.68, 0.13, V.domes); D.dome(1.22, -4.9, 1.68, 0.13, V.domes);
 
     // --- chambre 1 / suite : lit face à la baie, banc, armoire, rideaux de lin, garde-corps vitré devant la baie toute hauteur
     {
@@ -1788,7 +1878,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
       if (suite) face(bx, -3.96, 0, () => { D.art(-0.34, 1.68, 0.55, 0.42, c1.art, { frame: 'oak', crop: [0.3, 0.5, 0.7] }); D.art(0.34, 1.68, 0.55, 0.42, c1.art, { frame: 'oak', crop: [0.7, 0.5, 0.7], flip: true }); });
       else face(bx, -3.96, 0, () => D.art(0, 1.62, 0.9, 0.6, c1.art));
       at(bx, -1.62, 0, () => D.bench(1.2, 0.38, { throw: lv === 1 ? PAL.ink : PAL.sage }));
-      if (lv !== 2) D.shoes(bx + off - 0.05, -2.55, 0.35, lv === 3 ? 0 : 1);   // chaussons au pied du lit
+      if (lv !== 2) D.shoes(0, 0, 0, 0, 0, false);   // chaussons au pied du lit retirés (demande du 07/12/2026)
       tall(-1.31, -2.5, -PI / 2, () => D.wardrobe(1.6, 0.6, { col: 0xe9e4da }));
       D.drapes(-4.75, -4.18, -0.53, C(PAL.linenOat)); D.drapes(-1.6, -1.06, -0.53, C(PAL.linenOat));
       walk(() => D.box('black', -4.8, -1.03, P.H - 0.03, P.H - 0.002, -0.545, -0.515));
@@ -1929,9 +2019,10 @@ export function furnishUpper(THREE, P, D, o = {}) {
       D.rbb('oak', 0.15, 0.5, 0.92, 0.942, -0.25, -0.02, 0.01, C(0xe6d6c4), { ry: -0.06 });
     });
     tall(4.98, -9.825, PI, () => { at(-0.3, 0, 0, () => D.tallUnit(0.6, 'fridge', { frontC: 0xd8d0c4, handleMk: 'black' })); at(0.3, 0, 0, () => D.tallUnit(0.6, 'oven', { frontC: 0xd8d0c4, handleMk: 'black' })); });
-    at(3.8, -11.55, PI, () => { D.island(1.8, 0.9, { front: 'oak', over: 0.2, top: 'travertine' }); const vh = D.vase(-0.4, 0.91, 0.1, 0, lv === 3 ? 0xc89a4b : 0xb8684a); D.branches(-0.4, 0.91 + vh, 0.1, 0.5, 5); D.bookStack(0.3, 0.91, 0.12, 2, 0.2, true); });
+    // îlot 1,60 m décalé vers la façade : 80 cm entre son bout et la cloison de l'entrée (53 cm à 1,80 m)
+    at(3.96, -11.55, PI, () => { D.island(1.6, 0.9, { front: 'oak', over: 0.2, top: 'travertine' }); const vh = D.vase(-0.4, 0.91, 0.1, 0, lv === 3 ? 0xc89a4b : 0xb8684a); D.branches(-0.4, 0.91 + vh, 0.1, 0.5, 5); D.bookStack(0.3, 0.91, 0.12, 2, 0.2, true); });
     // tabourets de l'îlot retirés (demande du 30/11/2026)
-    D.dome(3.35, -11.55, 1.7, 0.13, V.domes); D.dome(4.25, -11.55, 1.7, 0.13, V.domes);
+    D.dome(3.56, -11.55, 1.7, 0.13, V.domes); D.dome(4.36, -11.55, 1.7, 0.13, V.domes);
     const TX = 3.25, TZ = -13.95;   // décalée vers l'ouest : on contourne la table côté loggia (pilier du retour)
     one(() => at(TX, TZ, 0, () => {
       if (V.table === 'round') {
@@ -1974,11 +2065,11 @@ export function furnishUpper(THREE, P, D, o = {}) {
       for (const [x, cup] of [[-5.09, false], [-2.81, true]]) at(x, -16.16, PI, () => { if (lv === 2) D.nightstand({ lampC: 0x3d3a36, cup }); else { NS(0.46, 0.4)(() => D.nightstand({ lamp: false, books: false })); D.nightstand({ lampC: 0x3d3a36, cup, body: false }); } });
       face(-3.95, -15.95, PI, () => D.art(0, 1.62, 0.7, 0.7, c1.art));
       at(-1.35, -17.85, -1.07, () => M3('canopee_fauteuil', { w: 0.92 }, () => D.armchair({ pillow: c1.accent })));
-      if (lv !== 3) D.shoes(-2.55, -17.3, PI - 0.4, lv === 1 ? 1 : 0);
-      at(-1.24, -18.1, 0, () => lv === 2 ? M3('potted_plant_02', { h: 0.78 }, () => D.snakePlant(0, 0, 0.75, 0x3d3a36)) : M3('potted_plant_02', { h: 0.80 }, () => D.snakePlant(0, 0, 0.75, 0x3d3a36)));
+      if (lv !== 3) D.shoes(0, 0, 0, 0, 0, false);   // chaussons au pied du lit retirés (demande du 07/12/2026)
+      D.ghost(() => D.snakePlant(0, 0, 0.75, 0x3d3a36));   // plante retirée : elle traversait le fauteuil (demande du 07/12/2026)
       face(-5.565, -17.6, PI / 2, () => D.romanBlind(1.0, 1.74, 0.42, C(PAL.linenStone)));
       for (const x of [-4.5, -1.5]) face(x, -18.565, 0, () => D.romanBlind(1.0, 1.74, 0.42, C(PAL.linenStone)));
-      face(-3.0, -18.58, 0, () => D.art(0, 1.42, 0.9, 0.62, ART.arcs, { frame: 'oak', crop: [0.4, 0.55, 0.75] }));
+      face(-3.0, -18.58, 0, () => D.tv(0, 1.32, 1.12));   // téléviseur 50 pouces face au lit, à la place du tableau (demande du 07/12/2026)
       if (c1.pend === 'akari') D.akari(-3.95, -17.0, 2.0, 0.24, 0.32); else D.pendant(-3.95, -17.0, 1.98, c1.pend[0], c1.pend[1], c1.pend[2]);
     }
     // --- chambre 2 : lit, bureau sous la fenêtre, armoire d'1 m hors du débattement de la porte
@@ -2019,7 +2110,7 @@ export function furnishUpper(THREE, P, D, o = {}) {
     face(-2.52, -13.0, PI / 2, () => D.pegRail(0.9, 1.72, 4, { coat: lv === 3 ? PAL.ochre : PAL.ink, bag: PAL.linenOat }));
     D.akari(-0.6, -12.75, 2.08, 0.18, 0.26);
     at(-0.95, -12.85, 0, () => D.rugF(1.8, 0.9, lv === 3 ? 'jute' : 'rug', C(0xffffff), lv !== 3));
-    D.shoes(-2.36, -13.25, PI / 2, 1); D.shoes(-2.38, -12.8, PI / 2 - 0.12, 0);
+    D.shoes(0, 0, 0, 0, 0, false); D.shoes(0, 0, 0, 0, 0, false);   // chaussures de l'entrée retirées (07/12/2026)
     at(1.06, -11.96, 0, () => M3('potted_plant_02', { h: 0.95 }, () => D.snakePlant(0, 0, 0.95, 0xe7dfd1)));
     at(-2.07, -14.95, PI / 2, () => D.rugF(1.4, 0.6, 'wool', C(0xd9cbb4), false));
     // --- dressing : penderie sur cintres, pouf et panier côté ouest, œuvre sur le mur nu

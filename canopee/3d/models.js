@@ -30,6 +30,19 @@ export const CATALOG = {
   canopee_salon:            { size: [2.2, 0.833, 0.928], rot: 0, kind: 'meuble' },
   canopee_terrasse_fauteuil:   { size: [0.76, 0.816, 0.894], rot: 0, kind: 'meuble' },   // fauteuil bas de terrasse (style « terrasse ») : cadre fin en teck, coussin terracotta
   canopee_terrasse_fauteuil_b: { size: [0.76, 0.816, 0.894], rot: 0, kind: 'meuble' },   // le même, coussin ocre
+  chaise_bambou:            { size: [0.449, 0.85, 0.558], rot: 0, kind: 'meuble' },   // chaise de table, bambou cintré et corde tressée (outils/meubles/chaise.py)
+  // oreillers de lit (outils/meubles/oreillers.py) : deux formes × quatre teintes de taie (même maillage, mêmes textures)
+  canopee_oreillers: { size: [0.66, 0.554, 0.648], rot: 0, kind: 'objet' },
+  canopee_oreillers_sable: { size: [0.66, 0.554, 0.648], rot: 0, kind: 'objet' },
+  canopee_oreillers_avoine: { size: [0.66, 0.554, 0.648], rot: 0, kind: 'objet' },
+  canopee_oreillers_grege: { size: [0.66, 0.554, 0.648], rot: 0, kind: 'objet' },
+  canopee_oreillers_b: { size: [0.667, 0.551, 0.648], rot: 0, kind: 'objet' },
+  canopee_oreillers_b_sable: { size: [0.667, 0.551, 0.648], rot: 0, kind: 'objet' },
+  canopee_oreillers_b_avoine: { size: [0.667, 0.551, 0.648], rot: 0, kind: 'objet' },
+  canopee_oreillers_b_grege: { size: [0.667, 0.551, 0.648], rot: 0, kind: 'objet' },
+  canopee_penderie:      { size: [0.771, 0.824, 0.717], rot: 0, kind: 'objet' },   // vêtements sur cintres (outils/meubles/penderie.py) : chemises, mailles, vestes
+  canopee_penderie_long: { size: [0.759, 1.179, 0.707], rot: 0, kind: 'objet' },   // robes et manteaux
+  canopee_dressing: { size: [2.4, 2.49, 0.59], rot: 0, kind: 'meuble' },   // dressing complet (outils/meubles/dressing.py)
   modern_coffee_table_01:   { size: [1.202, 0.39, 0.6], rot: Math.PI / 2, kind: 'meuble' },
   coffee_table_round_01:    { size: [1.301, 0.491, 1.301], rot: 0, kind: 'meuble' },
   side_table_01:            { size: [0.55, 0.551, 0.45], rot: 0, kind: 'meuble' },
@@ -105,7 +118,7 @@ export function createModels(THREE) {
   }
   function load(id) {
     if (cache.has(id)) return cache.get(id);
-    const p = loader().then((L) => L.loadAsync(BASE + id + '/' + id + '.gltf?v=w1')).then((g) => {
+    const p = loader().then((L) => L.loadAsync(BASE + id + '/' + id + '.gltf?v=w6')).then((g) => {
       const c = CATALOG[id], parts = new Map();
       g.scene.updateMatrixWorld(true);
       const rot = new THREE.Matrix4().makeRotationY(c.rot || 0);

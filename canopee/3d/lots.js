@@ -199,7 +199,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     screen: basic('planScreen', 0xbfd6e0, { transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }),
     arc: basic('planArc', 0x6e6a64, { side: THREE.DoubleSide }),
     rail: basic('planRail', 0x8a8780),
-    spot: basic('planSpot', 0xffffff),
+    spot: basic('planSpot', 0xffffff, { reflectivity: 0 }),   // diffuseur lumineux : pas de reflet d'ambiance (vu d'en dessous il le rendait noir)
     paintA: std('carPaintA', 0x2c3136, { roughness: 0.3, metalness: 0.6 }),
     paintB: std('carPaintB', 0xe8e8e6, { roughness: 0.3, metalness: 0.4 }),
     paintC: std('carPaintC', 0x5d6b78, { roughness: 0.3, metalness: 0.6 }),
@@ -536,7 +536,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     };
     // vantail ouvert à 90° (plan : coupé à 1,2 m ; visite : 2,04 m) + arc de débattement au sol
     const door = (axis, c, d) => {
-      const w = d.b - d.a, hs = d.hinge === 'b' ? d.b : d.a, dir = d.hinge === 'b' ? -1 : 1, side = d.side || 1, th = 0.04;
+      const w = d.b - d.a, hs = d.hinge === 'b' ? d.b : d.a, dir = d.hinge === 'b' ? -1 : 1, side = d.side || 1, th = d.entry ? 0.058 : 0.04;
       const leaf = (h, draw = true) => {
         if (axis === 'x') { const x0 = dir > 0 ? hs : hs - th, z0 = c, z1 = c + side * w; if (draw) B('furn', x0, x0 + th, 0, h, Math.min(z0, z1), Math.max(z0, z1)); return rect(x0, x0 + th, Math.min(z0, z1), Math.max(z0, z1)); }
         const z0 = dir > 0 ? hs : hs - th, x0 = c, x1 = c + side * w; if (draw) B('furn', Math.min(x0, x1), Math.max(x0, x1), 0, h, z0, z0 + th); return rect(Math.min(x0, x1), Math.max(x0, x1), z0, z0 + th);
@@ -558,13 +558,48 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
         const O = axis === 'x' ? [(lx0 + lx1) / 2, c] : [c, (lz0 + lz1) / 2];
         const U = axis === 'x' ? [0, 0, side] : [side, 0, 0], Tn = axis === 'x' ? [1, 0, 0] : [0, 0, 1];
         const Mx = new THREE.Matrix4().set(U[0], 0, Tn[0], O[0], 0, 1, 0, fy, U[2], 0, Tn[2], O[1], 0, 0, 0, 1), mirror = Mx.determinant() < 0;
-        const put = (mk, g) => {
+        const put = (mk, g, o) => {
           g = g.index ? g.toNonIndexed() : g; g.applyMatrix4(Mx);
+          // fil du bois vertical : UV « boîte » permutés (le chêne scanné a son fil le long de u), décalés par lame
+          if (o && o.vgrain != null) { boxUV(g); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) + o.vgrain, uv.getX(i) + o.vgrain * 0.37); o = { keepUV: true, tint: o.tint }; }
           if (mirror) for (const n of ['position', 'normal', 'uv']) { const at = g.attributes[n]; if (!at) continue; const a = at.array, q = at.itemSize; for (let i = 0; i < at.count; i += 3) for (let e = 0; e < q; e++) { const v = a[(i + 1) * q + e]; a[(i + 1) * q + e] = a[(i + 2) * q + e]; a[(i + 2) * q + e] = v; } }
-          push(mk, g);
+          push(mk, g, o);
         };
-        const rb = (mk, u0, u1, y0, y1, t0, t1, r) => { const g = new RoundedBoxGeometry(u1 - u0, y1 - y0, t1 - t0, 2, r); g.translate((u0 + u1) / 2, (y0 + y1) / 2, (t0 + t1) / 2); put(mk, g); };
+        const rb = (mk, u0, u1, y0, y1, t0, t1, r, o) => { const g = new RoundedBoxGeometry(u1 - u0, y1 - y0, Math.abs(t1 - t0), 2, r); g.translate((u0 + u1) / 2, (y0 + y1) / 2, (t0 + t1) / 2); put(mk, g, o); };
         const cyT = (mk, r, u, y, t0, t1, seg = 28) => { const g = new THREE.CylinderGeometry(r, r, Math.abs(t1 - t0), seg, 1); g.rotateX(Math.PI / 2); g.translate(u, y, (t0 + t1) / 2); put(mk, g); };
+        if (d.entry) {
+          // Porte palière : vantail épais (58 mm) à âme laquée, parement du palier en lames de chêne verticales, béquilles
+          // inox sur plaques longues, cylindre laiton (bouton de condamnation côté logement), judas, quatre paumelles,
+          // têtière inox à trois pênes sur le chant, joint bas. Le parement est du côté t de signe « dir » (face palier).
+          const C2 = 0.026, SK = 0.006, te = dir * C2, OAK = [0.74, 0.62, 0.49], NB = 5, bw = w / NB;
+          rb('furn', 0, w, 0.008, hL, -C2, C2, 0.002);
+          for (let i = 0; i < NB; i++) rb('oak', i * bw, (i + 1) * bw, 0.008, hL, Math.min(te, te + dir * SK), Math.max(te, te + dir * SK), 0.002, { vgrain: 0.31 * i + 0.07 * w, tint: OAK });
+          for (let i = 1; i < NB; i++) rb('black', i * bw - 0.0016, i * bw + 0.0016, 0.009, hL - 0.001, Math.min(te, te + dir * (SK - 0.0011)), Math.max(te, te + dir * (SK - 0.0011)), 0.0003);   // fond sombre des joints en V
+          const uh = w - 0.066, yh = 1.03, yc = yh - 0.092, R = 0.0095, far = 0.056, bend = 0.016;
+          for (const sg of [-1, 1]) {
+            const ext = sg === dir, tf = sg * C2 + (ext ? sg * SK : 0), tp = tf + sg * 0.006, o2 = (a, b) => [Math.min(a, b), Math.max(a, b)];
+            rb('steel', uh - 0.021, uh + 0.021, yh - 0.168, yh + 0.062, ...o2(tf - sg * 0.001, tp), 0.0028);          // plaque longue
+            cyT('steel', 0.0125, uh, yh, tp - sg * 0.001, tp + sg * 0.007, 24);                                     // embase de béquille
+            const path = new THREE.CurvePath();
+            path.add(new THREE.LineCurve3(new THREE.Vector3(uh, yh, tp + sg * 0.004), new THREE.Vector3(uh, yh, tf + sg * (far - bend))));
+            path.add(new THREE.QuadraticBezierCurve3(new THREE.Vector3(uh, yh, tf + sg * (far - bend)), new THREE.Vector3(uh, yh, tf + sg * far), new THREE.Vector3(uh - bend, yh, tf + sg * far)));
+            path.add(new THREE.LineCurve3(new THREE.Vector3(uh - bend, yh, tf + sg * far), new THREE.Vector3(uh - 0.135, yh, tf + sg * far)));
+            put('steel', new THREE.TubeGeometry(path, 40, R, 14, false));
+            { const g = new THREE.SphereGeometry(R, 14, 10); g.translate(uh - 0.135, yh, tf + sg * far); put('steel', g); }
+            cyT('brass', 0.0085, uh, yc, tp - sg * 0.001, tp + sg * 0.004, 20);                                     // cylindre
+            if (ext) rb('black', uh - 0.0011, uh + 0.0011, yc - 0.0045, yc + 0.0045, ...o2(tp + sg * 0.0035, tp + sg * 0.0046), 0.0004);   // entrée de clé
+            else { cyT('steel', 0.0045, uh, yc, tp + sg * 0.003, tp + sg * 0.016, 12); rb('steel', uh - 0.0055, uh + 0.0055, yc - 0.017, yc + 0.017, ...o2(tp + sg * 0.014, tp + sg * 0.03), 0.004); }   // bouton de condamnation
+            // judas
+            cyT('steel', ext ? 0.0115 : 0.015, w / 2, 1.5, tf - sg * 0.001, tf + sg * 0.004, 24);
+            cyT(MAT.glassBlack ? 'glassBlack' : 'black', ext ? 0.0075 : 0.009, w / 2, 1.5, tf + sg * 0.003, tf + sg * 0.0048, 20);
+          }
+          for (const yk of [0.2, 0.74, 1.3, hL - 0.2]) { const g = new THREE.CylinderGeometry(0.009, 0.009, 0.13, 16, 1); g.translate(-0.008, yk, -dir * (C2 + 0.005)); put('steel', g); }
+          rb('steel', w - 0.001, w + 0.0022, 0.3, hL - 0.3, -0.011, 0.011, 0.001);                                   // têtière
+          for (const yk of [0.45, yh - 0.1, 1.72]) rb('black', w + 0.0016, w + 0.003, yk - 0.022, yk + 0.022, -0.0075, 0.0075, 0.0006);   // pênes dormants (logements)
+          rb('steel', w + 0.0015, w + 0.011, yh - 0.012, yh + 0.012, -0.0065, 0.0065, 0.0025);                         // pêne demi-tour
+          rb('black', 0.004, w - 0.004, 0.0, 0.01, -0.019, 0.019, 0.001);                                           // joint bas
+          return;
+        }
         const ST = 0.105, RT = 0.006, CO = 0.014;
         rb('furn', 0, w, 0.008, hL, -CO, CO, 0.002);                                           // âme (fond des panneaux)
         for (const sg of [-1, 1]) {
@@ -588,10 +623,50 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
         for (const yk of [0.22, 1.02, hL - 0.22]) { const g = new THREE.CylinderGeometry(0.0075, 0.0075, 0.1, 14, 1); g.translate(-0.006, yk, -dir * (CO + RT + 0.004)); put('black', g); }
       });
     };
+    // interrupteur mural (appareillage 80 × 80) : plaque blanche aux angles arrondis, joint d'ombre, touche basculante
+    // inclinée de 4°, voyant ; s : position le long du mur, y : hauteur du centre, f : nu du mur, sd : sens de la saillie
+    const wallSwitch = (axis, s, y, f, sd) => {
+      const Mx = axis === 'x' ? new THREE.Matrix4().set(1, 0, 0, s, 0, 1, 0, fy + y, 0, 0, sd, f, 0, 0, 0, 1) : new THREE.Matrix4().set(0, 0, sd, f, 0, 1, 0, fy + y, 1, 0, 0, s, 0, 0, 0, 1), mirror = Mx.determinant() < 0;
+      const put = (mk, g, o) => {
+        g = g.index ? g.toNonIndexed() : g; g.applyMatrix4(Mx);
+        if (mirror) for (const n of ['position', 'normal', 'uv']) { const at = g.attributes[n]; if (!at) continue; const a = at.array, q = at.itemSize; for (let i = 0; i < at.count; i += 3) for (let e = 0; e < q; e++) { const v = a[(i + 1) * q + e]; a[(i + 1) * q + e] = a[(i + 2) * q + e]; a[(i + 2) * q + e] = v; } }
+        push(mk, g, o);
+      };
+      const W = [0.97, 0.965, 0.95];
+      const pl = (w, h, d, r, z, mk, rx = 0) => { const g = new RoundedBoxGeometry(w, h, d, 2, r); if (rx) g.rotateX(rx); g.translate(0, 0, z); put(mk, g, mk === 'ceramic' ? { tint: W } : {}); };
+      pl(0.08, 0.08, 0.0075, 0.0035, 0.00375, 'ceramic');                    // plaque
+      pl(0.0575, 0.0575, 0.0012, 0.0005, 0.0077, 'black');                   // joint d'ombre autour de la touche
+      pl(0.055, 0.055, 0.006, 0.0022, 0.0092, 'ceramic', -0.07);             // touche basculée (haut enfoncé)
+      pl(0.0022, 0.006, 0.0008, 0.0003, 0.0118, 'black');                    // voyant
+    };
     // chambranles (3 pièces, 6 cm) sur les deux faces, interrupteur côté gâche ; c : axe du mur, t : épaisseur
     const frame = (axis, c, t, d) => {
       if (!FIN || H <= 0) return;
       const a = d.a, b = d.b, W2 = 0.06, E = 0.014;
+      if (d.entry) {
+        // huisserie métallique de porte palière : cadre gris anthracite côté palier et dans l'épaisseur du mur, feuillure
+        // à joint, gâches inox, seuil inox ; chambranle blanc côté logement (comme les portes intérieures)
+        const side = d.side || 1, AN = [0.17, 0.18, 0.19], fi = c + side * t / 2, fp = c - side * t / 2, W3 = 0.07;
+        const bx = (mk, s0, s1, y0, y1, g0, g1) => axis === 'x' ? B(mk, s0, s1, y0, y1, Math.min(g0, g1), Math.max(g0, g1)) : B(mk, Math.min(g0, g1), Math.max(g0, g1), y0, y1, s0, s1);
+        walkOnly(() => {
+          bx('skirt', a - W2, a + 0.008, 0, DOOR_H - 0.008, fi, fi + side * E); bx('skirt', b - 0.008, b + W2, 0, DOOR_H - 0.008, fi, fi + side * E); bx('skirt', a - W2, b + W2, DOOR_H - 0.008, DOOR_H + W2, fi, fi + side * E);
+          withTintFn(AN, () => {
+            bx('lacquer', a - W3, a + 0.01, 0, DOOR_H - 0.01, fp, fp - side * 0.018); bx('lacquer', b - 0.01, b + W3, 0, DOOR_H - 0.01, fp, fp - side * 0.018); bx('lacquer', a - W3, b + W3, DOOR_H - 0.01, DOOR_H + W3, fp, fp - side * 0.018);
+            bx('lacquer', a, a + 0.01, 0, DOOR_H, fp, fi); bx('lacquer', b - 0.01, b, 0, DOOR_H, fp, fi); bx('lacquer', a + 0.01, b - 0.01, DOOR_H - 0.01, DOOR_H, fp, fi);   // ébrasement
+            const s0 = fi - side * 0.062, s1 = fi - side * 0.08;                                                    // feuillure (butée du vantail)
+            bx('lacquer', a + 0.01, a + 0.026, 0, DOOR_H - 0.01, s0, s1); bx('lacquer', b - 0.026, b - 0.01, 0, DOOR_H - 0.01, s0, s1); bx('lacquer', a + 0.026, b - 0.026, DOOR_H - 0.026, DOOR_H - 0.01, s0, s1);
+          });
+          const j0 = fi - side * 0.058, j1 = fi - side * 0.062;                                                     // joint
+          bx('black', a + 0.011, a + 0.024, 0, DOOR_H - 0.011, j0, j1); bx('black', b - 0.024, b - 0.011, 0, DOOR_H - 0.011, j0, j1); bx('black', a + 0.024, b - 0.024, DOOR_H - 0.024, DOOR_H - 0.011, j0, j1);
+          const lk = d.hinge === 'b' ? a + 0.01 : b - 0.01, ls = d.hinge === 'b' ? 1 : -1;                          // gâches côté serrure
+          for (const [y0, y1] of [[0.39, 0.51], [0.86, 1.1], [1.66, 1.78]]) bx('steel', lk, lk + ls * 0.0015, y0, y1, fi - side * 0.012, fi - side * 0.05);
+          bx('tile', a, b, 0, 0.006, fp - side * 0.002, fi + side * 0.002);                                       // le dallage du palier se prolonge sous la porte
+          bx('steel', a + 0.01, b - 0.01, 0.006, 0.013, fi - side * 0.03, fi - side * 0.085);                       // seuil
+          const sw = d.hinge === 'b' ? a - W2 - 0.1 : b + W2 + 0.1;
+          wallSwitch(axis, sw, 1.1, fi, side);
+        });
+        return;
+      }
       walkOnly(() => {
         for (const sgn of [-1, 1]) {
           const f = c + sgn * t / 2, g0 = Math.min(f, f + sgn * E), g1 = Math.max(f, f + sgn * E);
@@ -603,8 +678,8 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
         // seuil en chêne dans l'épaisseur du mur (pas de jour sous la porte)
         if (axis === 'x') B('wood', a, b, 0, 0.006, c - t / 2 - 0.002, c + t / 2 + 0.002); else B('wood', c - t / 2 - 0.002, c + t / 2 + 0.002, 0, 0.006, a, b);
         // interrupteur (côté où s'ouvre la porte, côté gâche)
-        const side = d.side || 1, sw = d.hinge === 'b' ? a - W2 - 0.1 : b + W2 + 0.1, f = c + side * t / 2, g0 = Math.min(f, f + side * 0.009), g1 = Math.max(f, f + side * 0.009);
-        if (axis === 'x') B('skirt', sw - 0.04, sw + 0.04, 1.06, 1.14, g0, g1); else B('skirt', g0, g1, 1.06, 1.14, sw - 0.04, sw + 0.04);
+        const side = d.side || 1, sw = d.hinge === 'b' ? a - W2 - 0.1 : b + W2 + 0.1;
+        wallSwitch(axis, sw, 1.1, c + side * t / 2, side);
       });
     };
     const arc = (x, z, r, a0, da) => {
@@ -1046,15 +1121,31 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     P.core();
     P.room('Palier', rect(-1.4 + WALL_T / 2, 2.2 - WALL_T / 2, -11.4 + WALL_T / 2, -9.4 - WALL_T / 2), 'tile', null, [0.4, -10.4]);
     P.run('x', -9.4 - WALL_T / 2, -9.4 + WALL_T / 2, -1.4, IN, [{ a: 0.75, b: 1.65, type: 'void' }]);
-    P.door('x', -9.4 + WALL_T / 2, { a: 0.75, b: 1.65, hinge: 'b', side: 1 }); P.frame('x', -9.4, WALL_T, { a: 0.75, b: 1.65, hinge: 'b', side: 1 });
+    P.door('x', -9.4 + WALL_T / 2, { a: 0.75, b: 1.65, hinge: 'b', side: 1, entry: true }); P.frame('x', -9.4, WALL_T, { a: 0.75, b: 1.65, hinge: 'b', side: 1, entry: true });
     P.run('x', -11.4 - WALL_T / 2, -11.4 + WALL_T / 2, -1.4, 2.2 + WALL_T / 2, [{ a: -0.3, b: 0.6, type: 'void' }]);
-    P.door('x', -11.4 - WALL_T / 2, { a: -0.3, b: 0.6, hinge: 'a', side: -1 }); P.frame('x', -11.4, WALL_T, { a: -0.3, b: 0.6, hinge: 'a', side: -1 });
+    P.door('x', -11.4 - WALL_T / 2, { a: -0.3, b: 0.6, hinge: 'a', side: -1, entry: true }); P.frame('x', -11.4, WALL_T, { a: -0.3, b: 0.6, hinge: 'a', side: -1, entry: true });
     P.run('z', 2.2 - WALL_T / 2, 2.2 + WALL_T / 2, -11.4, -9.4, []);
-    // portes palières : plaque de numéro laiton près de la serrure, bouton de sonnette
+    // portes palières : plaque laiton au numéro du lot (chiffres en relief), sonnette inox à bouton, paillasson coco
     P.walkOnly(() => {
-      for (const [x, z, dz] of [[1.78, -9.525, -1], [-0.43, -11.275, 1]]) {
-        P.B('brass', x - 0.06, x + 0.06, 1.48, 1.56, Math.min(z, z + dz * 0.006), Math.max(z, z + dz * 0.006));
-        P.B('black', x - 0.012, x + 0.012, 1.3, 1.33, Math.min(z, z + dz * 0.008), Math.max(z, z + dz * 0.008));
+      const GLY = {
+        0: [{ c: [[0.5, 1], [0.22, 0.76], [0.22, 0.24], [0.5, 0], [0.78, 0.24], [0.78, 0.76]], closed: true }],
+        1: [{ l: [[0.3, 0.74], [0.56, 1], [0.56, 0]] }],
+        2: [{ c: [[0.2, 0.74], [0.33, 0.94], [0.55, 1], [0.76, 0.9], [0.8, 0.7], [0.64, 0.44], [0.2, 0]] }, { l: [[0.2, 0], [0.82, 0]] }],
+        3: [{ c: [[0.2, 0.85], [0.48, 1], [0.76, 0.86], [0.74, 0.62], [0.45, 0.52]] }, { c: [[0.45, 0.52], [0.78, 0.4], [0.8, 0.15], [0.5, 0], [0.2, 0.14]] }],
+      };
+      for (const [x, z, dz, id, xm] of [[1.79, -9.525, -1, idA, 1.2], [-0.44, -11.275, 1, idB, 0.15]]) {
+        P.RB('brass', 0.13, 0.08, 0.005, 0.002, x, 1.56, z + dz * 0.0025);
+        const txt = String(id || ''), hD = 0.036, wD = 0.024, adv = 0.029, x0 = -((txt.length - 1) * adv + wD) / 2;
+        [...txt].forEach((ch, i) => {
+          for (const st of GLY[ch] || []) {
+            const V = (st.c || st.l).map(([gx, gy]) => new THREE.Vector3(x + dz * (x0 + i * adv + gx * wD), P.fy + 1.542 + gy * hD, z + dz * 0.0056));
+            let cv; if (st.c) cv = new THREE.CatmullRomCurve3(V, !!st.closed, 'catmullrom', 0.5); else { cv = new THREE.CurvePath(); for (let k = 0; k + 1 < V.length; k++) cv.add(new THREE.LineCurve3(V[k], V[k + 1])); }
+            P.push('black', new THREE.TubeGeometry(cv, st.c ? 28 : 12, 0.0017, 6, !!st.closed));
+          }
+        });
+        P.RB('steel', 0.07, 0.105, 0.007, 0.003, x, 1.16, z + dz * 0.0035);
+        for (const [mk, r, t0, t1] of [['brass', 0.016, 0.006, 0.0085], ['black', 0.0115, 0.008, 0.011]]) { const g = new THREE.CylinderGeometry(r, r, t1 - t0, 24, 1); g.rotateX(Math.PI / 2); g.translate(x, P.fy + 1.16, z + dz * (t0 + t1) / 2); P.push(mk, g); }
+        P.withTint([0.5, 0.39, 0.27], () => P.RB('jute', 0.7, 0.014, 0.42, 0.005, xm, 0.007, z + dz * 0.3));
       }
     });
 
@@ -1382,6 +1473,8 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     ['tile', 'tile', { tile: [3.0], ns: 0.7, rough: 0.5 }],                       // pierre claire 75 × 75 (salles d'eau, paliers)
     ['stone', 'stone', { tile: [3.4, 1.8], ns: 0.3, rough: 0.5 }],                // plan de travail : une dalle de marbre scannée, blanchie, répétée en miroir
     ['oak', 'oak', { tile: [0.6], rot: Math.PI / 2, ns: 0.35 }],   // relief du fil discret (le grain « rayé » faisait sale)
+    ['textile', 'linen', { tile: [0.3], ns: 0.55, all: true }],   // lin lavé scanné (draps, oreillers, rideaux, stores) : la toile peinte se lisait en rayures de près
+    ['cloth', 'linen', { tile: [0.3], ns: 0.55, all: true }],
     // tapis (laine, jute) : textures procédurales d'origine — la laine photo, trop fine, lisait comme un aplat gris
   ]) { if (MAT[k]) MODELS.upgrade(MAT[k], key, o); if (WALK[k] && WALK[k] !== MAT[k]) MODELS.upgrade(WALK[k], key, o); }
 

@@ -412,7 +412,7 @@ def main():
     # teinte compense celle que la maquette applique au ciel, pour un blanc chaud.
     lamps = []
     for r in meta.get('rooms', []):
-        m_ = re.match(r"^(Salle|WC)|^(Entr|D[ée]gagement)", r['name'])
+        m_ = re.match(r"^(Salle|WC|Dressing)|^(Entr|D[ée]gagement)", r['name'])
         if not m_ or len(r['poly']) < 3: continue
         xs = [q[0] for q in r['poly']]; zs = [q[1] for q in r['poly']]; cx = (min(xs) + max(xs)) / 2; cz = (min(zs) + max(zs)) / 2
         area_ = (max(xs) - min(xs)) * (max(zs) - min(zs))

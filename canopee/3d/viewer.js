@@ -1184,7 +1184,7 @@ async function loadLM(k) {
   } catch (e) { /* texture de lumière facultative */ }
   LM.busy = false; invalidate(300);
 }
-const GI_V = '34', LM_FLOORS = [2, 1, 3];
+const GI_V = '41', LM_FLOORS = [2, 1, 3];
 // Baies coulissantes (building.js : userData.leaves) : en promenade, le vantail devant le visiteur glisse derrière
 // son voisin quand on s'en approche, et se referme quand on s'éloigne.
 const _leafV = new THREE.Vector3();

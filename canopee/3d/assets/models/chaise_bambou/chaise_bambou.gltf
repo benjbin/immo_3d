@@ -1,0 +1,336 @@
+{
+ "asset": {
+  "generator": "Khronos glTF Blender I/O v5.0.21",
+  "version": "2.0"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "Scene",
+   "nodes": [
+    0,
+    1,
+    2
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "chaise_bambou_bois"
+  },
+  {
+   "mesh": 1,
+   "name": "chaise_bambou_corde"
+  },
+  {
+   "mesh": 2,
+   "name": "chaise_bambou_laiton"
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": false,
+   "name": "chaise_bambou_bois",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 0
+    },
+    "metallicFactor": 0,
+    "roughnessFactor": 0.5600000023841858
+   }
+  },
+  {
+   "doubleSided": false,
+   "name": "chaise_bambou_corde",
+   "normalTexture": {
+    "index": 1
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 2
+    },
+    "metallicFactor": 0,
+    "roughnessFactor": 0.8199999928474426
+   }
+  },
+  {
+   "doubleSided": false,
+   "name": "chaise_bambou_laiton",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.7200000286102295,
+     0.550000011920929,
+     0.2800000011920929,
+     1
+    ],
+    "roughnessFactor": 0.3499999940395355
+   }
+  }
+ ],
+ "meshes": [
+  {
+   "name": "chaise_bambou_bois",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "chaise_bambou_corde",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 4,
+      "NORMAL": 5,
+      "TEXCOORD_0": 6
+     },
+     "indices": 7,
+     "material": 1
+    }
+   ]
+  },
+  {
+   "name": "chaise_bambou_laiton",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 8,
+      "NORMAL": 9,
+      "TEXCOORD_0": 10
+     },
+     "indices": 11,
+     "material": 2
+    }
+   ]
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  },
+  {
+   "sampler": 0,
+   "source": 1
+  },
+  {
+   "sampler": 0,
+   "source": 2
+  }
+ ],
+ "images": [
+  {
+   "mimeType": "image/jpeg",
+   "name": "chaise_bambou_bambou",
+   "uri": "textures/chaise_bambou_bambou.jpg"
+  },
+  {
+   "mimeType": "image/png",
+   "name": "chaise_bambou_corde_n",
+   "uri": "textures/chaise_bambou_corde_n.png"
+  },
+  {
+   "mimeType": "image/jpeg",
+   "name": "chaise_bambou_corde",
+   "uri": "textures/chaise_bambou_corde.jpg"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 2662,
+   "max": [
+    0.2070000171661377,
+    0.774658739566803,
+    0.2359738051891327
+   ],
+   "min": [
+    -0.2070000171661377,
+    -0.004477428272366524,
+    -0.3054342269897461
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 2662,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 2662,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 12720,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 16611,
+   "max": [
+    0.22773079574108124,
+    0.8459855914115906,
+    0.2522169053554535
+   ],
+   "min": [
+    -0.22126702964305878,
+    0.4020000100135803,
+    -0.2875460684299469
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 16611,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 16611,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5123,
+   "count": 66996,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 8,
+   "componentType": 5126,
+   "count": 336,
+   "max": [
+    0.2084999978542328,
+    0.6998352408409119,
+    0.19860000908374786
+   ],
+   "min": [
+    -0.2084999978542328,
+    0.4137202501296997,
+    -0.2646562159061432
+   ],
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 9,
+   "componentType": 5126,
+   "count": 336,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 10,
+   "componentType": 5126,
+   "count": 336,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 11,
+   "componentType": 5123,
+   "count": 864,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteLength": 31944,
+   "byteOffset": 0,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 31944,
+   "byteOffset": 31944,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 21296,
+   "byteOffset": 63888,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 25440,
+   "byteOffset": 85184,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteLength": 199332,
+   "byteOffset": 110624,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 199332,
+   "byteOffset": 309956,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 132888,
+   "byteOffset": 509288,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 133992,
+   "byteOffset": 642176,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteLength": 4032,
+   "byteOffset": 776168,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 4032,
+   "byteOffset": 780200,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 2688,
+   "byteOffset": 784232,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 1728,
+   "byteOffset": 786920,
+   "target": 34963
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 788648,
+   "uri": "chaise_bambou.bin"
+  }
+ ]
+}
