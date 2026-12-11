@@ -935,18 +935,29 @@ export function createTraffic(THREE, o = {}) {
   const cars = defs.map((d) => { const L = lanes[d.lane], g = createCar(THREE, { caliper: 'grey', ...d, model: 'berline', spin: true });
     g.position.set(d.x, y, L.z + (d.dz || 0)); g.rotation.y = L.dir > 0 ? Math.PI / 2 : -Math.PI / 2; group.add(g); return { g, lane: d.lane, dir: L.dir, v0: d.v, v: d.v }; });
   const loop = 2 * span;
-  return { group, cars,
+  const api = { group, cars,
     update(dt) {
       for (const c of cars) {
-        // on ne double pas : derrière une voiture plus lente, on se cale sur sa vitesse à une vingtaine de mètres
-        let target = c.v0;
-        for (const q of cars) { if (q === c || q.lane !== c.lane) continue; const gap = (((q.g.position.x - c.g.position.x) * c.dir) % loop + loop) % loop; if (gap < 22) target = Math.min(target, q.v0 * (gap < 12 ? 0.9 : 1)); }
-        c.v += (target - c.v) * Math.min(1, dt * 0.8);
-        let x = c.g.position.x + c.dir * c.v * dt; if (x > span) x -= loop; else if (x < -span) x += loop; c.g.position.x = x;
+        // on ne double pas : on se règle sur la vitesse réelle de la voiture de devant, en gardant ~16 m d'écart
+        // (avant : vitesse nominale de la voiture suivie, d'où des voitures qui se rentraient dedans à trois)
+        let target = c.v0, lead = null, gap = 1e9;
+        for (const q of cars) { if (q === c || q.lane !== c.lane) continue; const d = (((q.g.position.x - c.g.position.x) * c.dir) % loop + loop) % loop; if (d < gap) { gap = d; lead = q; } }
+        if (lead && gap < 45) target = Math.max(0, Math.min(c.v0, lead.v + (gap - 16) * 0.6));
+        c.gap = gap;
+        c.v += (target - c.v) * Math.min(1, dt * (target < c.v ? 2.5 : 0.8));   // on freine plus vite qu'on n'accélère
+        let step = c.v * dt; if (lead && gap - step < 9) { step = Math.max(0, gap - 9); c.v = Math.min(c.v, lead.v); }   // garde-fou : jamais à moins de 9 m (d'axe en axe)
+        // hors de la vue (avant d'entrer sur la rue) : on attend d'avoir un écart tiré au hasard avec la voiture de devant,
+        // sinon les voitures finissaient toutes en file derrière la plus lente
+        if (c.dir * c.g.position.x < -road && lead && gap < (c.head ?? 60)) { step = 0; c.v = c.v0; }
+        let x = c.g.position.x + c.dir * step, wrapped = false; if (x > span) { x -= loop; wrapped = true; } else if (x < -span) { x += loop; wrapped = true; }
+        if (wrapped) { c.v0 = (43 + Math.random() * 9) * KMH; c.v = c.v0; c.head = 35 + Math.random() * Math.random() * 150; }
+        c.g.position.x = x;
         c.g.visible = Math.abs(x) < road;
         const ws = c.g.userData.wheels; if (ws) for (const w of ws) w.obj.rotation.x += c.v * dt / w.R;
       }
     } };
+  group.userData.traffic = api;
+  return api;
 }
 export function disposeCars() {
   for (const e of GEO.values()) for (const [, g] of e.parts) g.dispose();
