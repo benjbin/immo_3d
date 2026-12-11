@@ -44,7 +44,7 @@ export const CATALOG = {
   canopee_penderie_long: { size: [0.759, 1.179, 0.707], rot: 0, kind: 'objet' },   // robes et manteaux
   canopee_dressing: { size: [2.4, 2.49, 0.59], rot: 0, kind: 'meuble' },   // dressing complet (outils/meubles/dressing.py)
   modern_coffee_table_01:   { size: [1.202, 0.39, 0.6], rot: Math.PI / 2, kind: 'meuble' },
-  coffee_table_round_01:    { size: [1.301, 0.491, 1.301], rot: 0, kind: 'meuble' },
+  coffee_table_round_01:    { size: [1.126, 0.491, 1.126], rot: 0, kind: 'meuble' },
   side_table_01:            { size: [0.55, 0.551, 0.45], rot: 0, kind: 'meuble' },
   modern_wooden_cabinet:    { size: [2.44, 0.68, 0.52], rot: 0, kind: 'meuble' },
   small_wooden_table_01:    { size: [0.916, 0.533, 0.44], rot: 0, kind: 'meuble' },
@@ -79,6 +79,7 @@ export function createModels(THREE) {
   let work = null;                   // étage en cours de préparation
   const camPrev = new THREE.Matrix4(); let stillSince = 0;
   let stillWait = [];
+  let pendSince = 0;
   const whenStill = () => new Promise((r) => stillWait.push(r));   // résolu par tick() au repos
 
   // cartes neutres : une seule forme de programme pour tous les matériaux
@@ -118,7 +119,7 @@ export function createModels(THREE) {
   }
   function load(id) {
     if (cache.has(id)) return cache.get(id);
-    const p = loader().then((L) => L.loadAsync(BASE + id + '/' + id + '.gltf?v=w6')).then((g) => {
+    const p = loader().then((L) => L.loadAsync(BASE + id + '/' + id + '.gltf?v=w7')).then((g) => {
       const c = CATALOG[id], parts = new Map();
       g.scene.updateMatrixWorld(true);
       const rot = new THREE.Matrix4().makeRotationY(c.rot || 0);
@@ -254,13 +255,18 @@ export function createModels(THREE) {
     if (camera) {
       if (!camPrev.equals(camera.matrixWorld)) { camPrev.copy(camera.matrixWorld); stillSince = now; }
     }
-    const still = now - stillSince > 250 && !(hooks.busy && hooks.busy());
+    const busy = !!(hooks.busy && hooks.busy());
+    // mobilier en attente : au repos de préférence, mais sans attendre plus de 1,5 s un visiteur qui marche sans
+    // s'arrêter (il restait devant les doublures provisoires — canapé à carreaux — tant qu'il bougeait)
+    const pending = work != null || queue.length > 0;
+    if (!pending) pendSince = 0; else if (!pendSince) pendSince = now;
+    const still = !busy && (now - stillSince > 250 || (pending && now - pendSince > 1500));
     // tout le travail du processeur (décodage lancé, fusion des géométries) démarre au repos : jamais pendant
     // une animation d'étage ou un déplacement (images en retard, baisse de qualité automatique)
     if (!still) return;
     if (stillWait.length) { const w = stillWait; stillWait = []; for (const r of w) r(); }
     if (upState === 'idle' && upgrades.length && (work != null || queue.length || upgrades.some((u) => u.eager))) loadUpgrades().catch((e) => { console.warn('[textures]', e); upState = 'done'; });
-    if (!work && queue.length) { const key = queue.shift(); work = key; prepare(key).catch((e) => { console.warn('[models]', e); floors.get(key).state = 'idle'; work = null; }); }
+    if (work == null && queue.length) { const key = queue.shift(); work = key; prepare(key).catch((e) => { console.warn('[models]', e); floors.get(key).state = 'idle'; work = null; }); }
     if (upState === 'ready' && still) { if (upQueue.length) { applyUpgrade(upQueue.shift()); if (hooks.onSwap) hooks.onSwap(null); } else upState = 'done'; return; }
     if (work == null) return;
     const f = floors.get(work);
@@ -274,7 +280,7 @@ export function createModels(THREE) {
     get texState() { return upState; },
     arm() { armed = true; },
     get armed() { return armed; },
-    idle: () => !work && !queue.length && (upState === 'done' || !upgrades.length),
+    idle: () => work == null && !queue.length && (upState === 'done' || !upgrades.length),
     state: (k) => (floors.get(k) || {}).state,
     floors,
   };

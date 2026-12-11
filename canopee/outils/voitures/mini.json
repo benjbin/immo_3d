@@ -1,0 +1,3 @@
+{"L":3.85,"rotZ":0,"drop":["CarShadow"],"plate":"ManufacturerPlate","map":{"Paint_Material":"paint","Window_Material":"glass"},
+ "rough":{"Interior":0.85,"Wheel":0.5,"Coloured":0.45,"Engine":0.7,"Light":0.18,"Badge":0.3,"Grille":0.6,"Calliper":0.4,"Base":0.9,"carP_2":0.3,"phong3":0.6,"red_glass":0.12,"glass_light":0.05},
+ "alpha":{"glass_light":0.18,"red_glass":0.75},"color":{"carP_2":[0.9,0.9,0.88]}}

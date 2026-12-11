@@ -56,7 +56,7 @@ const CAPTION = { orbit: 'Orbite', drone: 'Drone', walk: 'Balade', look: 'Regard
 export function createNavigation({ THREE, camera, controls = null, domElement, uiRoot = document.body, colliders = {}, onChange = null, onExit = null, options = {} }) {
   const V3 = THREE.Vector3;
   const opt = {
-    eye: 1.65, walkSpeed: 1.6, runSpeed: 3.5, indoorWalk: 2.2, indoorRun: 3.0, indoorFov: 70, droneSpeed: 9, droneRun: 22, climb: 5, droneRadius: 0.65, headroom: 0.25,
+    eye: 1.65, walkSpeed: 3.4, runSpeed: 7.0, indoorWalk: 3.0, indoorRun: 5.0, indoorFov: 70, droneSpeed: 9, droneRun: 22, climb: 5, droneRadius: 0.65, headroom: 0.25,
     minAlt: 2, maxAlt: 80, radius: 0.32, indoorRadius: 0.22, furnRadius: 0.12, walkFov: 66, droneFov: 58,
     orbitRotSpeed: 1.6, orbitTiltSpeed: 1.0, zoomSpeed: 1.6, caption: true, ...options,
   };

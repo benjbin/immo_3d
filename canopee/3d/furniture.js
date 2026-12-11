@@ -551,7 +551,7 @@ export function createFurniture(THREE, K) {
       K.cyl('black', 0.024, 0.024, 0.03, L / 2 - 0.45, h + 0.16, -W / 2, WHITE, { rx: Math.PI / 2, seg: 20 }); K.cyl('black', 0.006, 0.006, 0.06, L / 2 - 0.45, h + 0.16, -W / 2 + 0.03, WHITE, { rx: Math.PI / 2, seg: 8 });
     });
     K.foldedThrow(-L / 2 + 0.22, h, -W / 2 + 0.02, 0.26, 0.05, C(PAL.linenOat));
-    const vh = K.vase(-L / 2 + 0.03, h, W / 2 - 0.03, 2, 0x3d3a36); K.branches(-L / 2 + 0.03, h + vh, W / 2 - 0.03, 0.35, 4);
+    const vh = K.vase(-L / 2 + 0.03, h, W / 2 - 0.03, 2, 0x3d3a36); K.branches(-L / 2 + 0.03, h + vh, W / 2 - 0.03, 0.35, 4, { x0: -L / 2, z1: W / 2 });   // posé dans l'angle : les tiges restent en deçà des deux murs
   }
 
   // ------------------------------------------------------------------ petites assises, îlot, tapis

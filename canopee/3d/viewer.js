@@ -514,7 +514,7 @@ let levelUniform, highlight = null;
 const state = {
   // auto : la qualité haute (définition ×1,5) dépasse 4 Mpx sur un Retina plein écran et ne tient pas 60 i/s en
   // mouvement ; on part alors de la moyenne (vérifié ensuite par la mesure au chargement)
-  quality: PARAMS.quality === 'auto' ? (DPR >= 2 ? 'native' : innerWidth * innerHeight * Math.min(DPR, 1.5) ** 2 > 3.6e6 ? 'medium' : 'high') : PARAMS.quality,
+  quality: PARAMS.quality === 'auto' ? (DPR >= 2 ? 'native' : 'high') : PARAMS.quality,
   auto: PARAMS.quality === 'auto',
   hour: PARAMS.hour,
   season: PARAMS.season,
@@ -614,6 +614,8 @@ async function start() {
   landscape = await tryCall(lndMod && lndMod.createLandscape, [THREE, M, bud], 'createLandscape');
   if (!landscape || !landscape.isObject3D) landscape = createFallbackLandscape(M);
   scene.add(landscape);
+  // circulation sur la rue (cars.js) : trois voitures, deux sens
+  if (MAQ.lots && (bud.site || 'residence') === 'residence' && URLP.get('trafic') !== '0') { const cm = await tryImport('./cars.js'); if (cm && cm.createTraffic) { try { traffic = cm.createTraffic(THREE); scene.add(traffic.group); } catch (e) { console.warn('[viewer] circulation indisponible', e); } } }
 
   progress(0.68, 'Logements et navigation…');
   await nextFrame();
@@ -680,7 +682,7 @@ async function start() {
       // qualité « auto » : le niveau le plus fin qui tient 60 i/s réguliers en mouvement (le mouvement est rendu
       // avec le réglage du repos : pas de changement de netteté à l'arrêt). Sur un Retina plein écran, la qualité
       // haute (définition 1,5) coûte ~22 ms par image : on retient la moyenne (1,25), ~14 ms.
-      if (state.auto && MOTION.cost > MOTION_BUDGET * 16.7 && state.quality === 'high') {
+      if (state.auto && MOTION.cost > MOTION_BUDGET * 45 && state.quality === 'high') {   // toujours en haute définition : la cadence s'adapte (30 i/s), on ne baisse que si même 25 i/s ne tiennent pas
         setQuality('medium', true);
         render(); measureFrameCost();
       }
@@ -731,7 +733,7 @@ function setupModels() {
     obj.traverse((o) => { if (o.isMesh && o.material.envMap !== cur) o.material.envMap = cur; });
     await compileForComposer(obj, camera, scene);
   };
-  Mo.hooks.onSwap = () => { IN.envMats = null; lampMats = null; renderer.shadowMap.needsUpdate = true; if (lots && lots.applyLV) LM.vc.forEach((d, k) => lots.applyLV(k, d.info, d.vc)); invalidate(300); };
+  Mo.hooks.onSwap = () => { lampWarmN++; IN.envMats = null; lampMats = null; renderer.shadowMap.needsUpdate = true; if (lots && lots.applyLV) LM.vc.forEach((d, k) => lots.applyLV(k, d.info, d.vc)); invalidate(300); };
   Mo.arm();
   if (lots.floor != null) Mo.request(lots.floor);
 }
@@ -917,19 +919,20 @@ function patchGtaoGBuffer(pass) {
   const cache = new Map();
   // logements et parties communes (lots.js, decor.js, models.js) : jamais coupés au rendu, donc pas non plus dans le
   // G-buffer — sinon, l'œil au-dessus du plan de coupe (escalier), l'occlusion « voyait » à travers les murs de la cage
-  const inLots = (m) => !!(m.userData && (m.userData.lotsPlan || m.userData.decor || m.userData.model));
+  const inLots = (m) => !!(m.userData && (m.userData.lotsPlan || m.userData.decor || m.userData.model || m.userData.car));
   const baseNoClip = base.clone(); baseNoClip.clippingPlanes = null; baseNoClip.blending = THREE.NoBlending;
   const normalFor = (m) => {
     if (!m) return base;
     const alpha = m.alphaTest > 0 ? (m.alphaMap || m.map) : null, nc = inLots(m);
     if (!alpha && m.side === THREE.FrontSide) return nc ? baseNoClip : base;
     const useG = !!alpha && alpha === m.alphaMap;
-    const key = `${alpha ? alpha.uuid : '-'}|${m.side}|${useG}|${m.alphaTest}|${nc}`;
+    const wide = m.clippingPlanes === CLIP_WIDE;
+    const key = `${alpha ? alpha.uuid : '-'}|${m.side}|${useG}|${m.alphaTest}|${nc}|${wide}`;
     let nm = cache.get(key);
     if (!nm) {
       nm = new THREE.MeshNormalMaterial({ side: m.side });
       nm.blending = THREE.NoBlending;
-      if (!nc) { nm.clippingPlanes = CLIP; nm.clipIntersection = true; }
+      if (!nc) { nm.clippingPlanes = wide ? CLIP_WIDE : CLIP; nm.clipIntersection = true; }
       if (alpha) {
         nm.defines = { USE_UV: '' };
         const cut = m.alphaTest;
@@ -1150,7 +1153,7 @@ async function loadPlants() {
       geo.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geo.computeBoundingBox();
       return { geo, mat, h: geo.boundingBox.max.y };
     }).filter(Boolean).sort((a, b) => b.h - a.h);
-    const prep = (m) => { m.side = THREE.DoubleSide; m.alphaTest = 0.5; m.transparent = false; m.alphaToCoverage = true; m.clippingPlanes = CLIP; m.clipIntersection = true; m.envMapIntensity = 0.7; if (m.map) m.map.anisotropy = aniso; return m; };
+    const prep = (m) => { m.side = THREE.DoubleSide; m.alphaTest = 0.5; m.transparent = false; m.alphaToCoverage = true; m.clippingPlanes = CLIP_WIDE; m.clipIntersection = true; m.envMapIntensity = 0.7; if (m.map) m.map.anisotropy = aniso; return m; };
     const pool = { strelitzia: [...variants(cal).slice(0, 2), ...variants(ant).slice(0, 1)], palm: variants(fern).slice(0, 3) };
     for (const o of targets) {
       const kind = o.name.replace(/\d$/, ''), k = +o.name.slice(-1), v = pool[kind][k % pool[kind].length]; if (!v) continue;
@@ -1184,10 +1187,19 @@ async function loadLM(k) {
   } catch (e) { /* texture de lumière facultative */ }
   LM.busy = false; invalidate(300);
 }
-const GI_V = '41', LM_FLOORS = [2, 1, 3];
+const GI_V = '44', LM_FLOORS = [2, 1, 3];
 // Baies coulissantes (building.js : userData.leaves) : en promenade, le vantail devant le visiteur glisse derrière
 // son voisin quand on s'en approche, et se referme quand on s'éloigne.
 const _leafV = new THREE.Vector3();
+// circulation : les voitures avancent toujours ; on ne redessine que si l'une d'elles est dans le champ
+let traffic = null; const _trF = new THREE.Frustum(), _trM = new THREE.Matrix4(), _trS = new THREE.Sphere(new THREE.Vector3(), 3.2);
+function stepTraffic(dt) {
+  if (!traffic) return false;
+  traffic.update(dt);
+  _trF.setFromProjectionMatrix(_trM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const c of traffic.cars) { if (!c.g.visible) continue; _trS.center.copy(c.g.position); _trS.center.y = 0.8; if (_trF.intersectsSphere(_trS) && camera.position.distanceTo(_trS.center) < 260) return true; }
+  return false;
+}
 function stepLeaves(dt) {
   const Ls = building && building.userData && building.userData.leaves;
   if (!Ls || !Ls.length) return false;
@@ -1210,6 +1222,45 @@ function stepLeaves(dt) {
     moved = true;
   }
   return moved;
+}
+// Porte du hall (building.js : userData.hallDoor) : en promenade, elle s'ouvre vers le hall quand on arrive devant
+// (de la rue comme du hall) et se referme derrière soi. Le passage n'est libre que vantail ouvert. En promenade
+// libre depuis la rue, le rez-de-chaussée meublé (hall, garages) est affiché dès l'approche : derrière la porte,
+// on voit le hall et non la coque vide du bâtiment.
+const HD = { k: 0, gap: false, closed: null, opened: null };
+const HALL_LOOK = { gain: 1.22, exp: 1.03, scene: 0.05, night: 1.0, r: 0.05, b: -0.15 };
+const _hdM = new THREE.Matrix4(), _hdT = new THREE.Matrix4();
+function enterGroundWalk() {
+  cfg.walkFloor = 0;
+  MOTION.graceUntil = performance.now() + 1200;
+  setFloor(0, { fly: false, view: 'walk' });
+  if (cfg.cut.anim) { cfg.cut.anim = null; lots.setFloor(0); cfg.cut.ready = true; updateLabelSet(); }
+  // on est encore dehors : résidence entière, sans coupe (même état que la sortie à pied du rez-de-chaussée)
+  cfg.outdoor = true; setCutY(1e4); setSections(false);
+  if (M.glass && M.glass.userData.uOut) M.glass.userData.uOut.value = 1;
+  refreshBoxes('walk');
+  if (lots.models) { lots.models.request(0); lots.models.request(1); }
+  syncFloorUI();
+  setCaption('Extérieur · à pied', 'Rue', 'Joystick, ZQSD ou flèches pour marcher · Échap pour sortir.');
+  renderer.shadowMap.needsUpdate = true;
+}
+function stepHallDoor(dt) {
+  const D = building && building.userData && building.userData.hallDoor;
+  if (!D || !nav || navIsStub) return false;
+  const p = camera.position;
+  const walk = nav.mode === 'walk' && !cfg.immersive && p.y < 2.6;
+  const d = walk ? Math.hypot(p.x - D.c[0], p.z - D.c[1]) : 1e9;
+  if (walk && d < 3.2 && cfg.walkFloor == null && !cfg.cut.anim && !state.anim) enterGroundWalk();
+  const t = walk && cfg.walkFloor === 0 && d < (HD.k > 0.01 ? 2.4 : 1.7) ? 1 : 0;   // s'ouvre à 1,7 m, se referme au-delà de 2,4 m
+  if (HD.k === t) return false;
+  HD.k = t > HD.k ? Math.min(1, HD.k + dt / 1.0) : Math.max(0, HD.k - dt / 1.3);
+  const e = HD.k * HD.k * (3 - 2 * HD.k), [hx, hz] = D.hinge;
+  _hdM.makeTranslation(hx, 0, hz).multiply(_hdT.makeRotationY(e * 1.5)).multiply(_hdT.makeTranslation(-hx, 0, -hz));
+  D.group.matrix.copy(_hdM); D.group.updateMatrixWorld(true);
+  const gap = HD.k > 0.7;
+  if (gap !== HD.gap && HD.opened && nav.setColliders) { HD.gap = gap; nav.setColliders({ building: gap ? HD.opened : HD.closed }); }
+  renderer.shadowMap.needsUpdate = true;
+  return true;
 }
 const NIGHT_U = { tint: { value: new THREE.Vector4(0.1, 0.14, 0.3, 0) }, refl: { value: new THREE.Vector3(0.05, 0.035, 0.022) } };
 function patchDim(m) {
@@ -1296,12 +1347,13 @@ function setLevel(key) {
 /* ------------------------------------------------------------------ */
 /* Heure du jour : soleil, ciel, environnement, brouillard              */
 /* ------------------------------------------------------------------ */
-let envTimer = 0, envPending = false, lastEnvAt = 0;
+let envTimer = 0, envPending = false, lastEnvAt = 0, hourAt = 0, hourDrag = false;
 const fogRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.FloatType });
 const fogCam = new THREE.PerspectiveCamera(30, 1, 1, 3000);
 
 function applyHour(h, immediate = false) {
   state.hour = h;
+  hourAt = performance.now(); hourDrag = !immediate;
   const s = sunState(h);
   state.sun = s;
   // soleil
@@ -1362,6 +1414,9 @@ function applyHour(h, immediate = false) {
     lots.outdoor.lamp.value.set(1, 0.78, 0.56).multiplyScalar(OUT_LOOK.fill * s.day + OUT_LOOK.lamp * lampK);
   }
   renderer.toneMappingExposure = (PARAMS.exposure ?? LOOK.exposure) * (1 + 0.12 * dusk + 0.25 * night);
+  // hall du rez-de-chaussée (hall.js) : sa lumière propre est constante — on annule pour lui l'exposition et la
+  // dominante de l'heure (réglées pour l'extérieur), sinon le hall devient gris-bleu la nuit
+  if (lots && lots.hall) { const hv = lots.hall.value, nk = night; hv.x = HALL_LOOK.gain * (1 + HALL_LOOK.night * night) * HALL_LOOK.exp / renderer.toneMappingExposure; hv.y = HALL_LOOK.scene; hv.z = 1 + HALL_LOOK.r * nk; hv.w = 1 + HALL_LOOK.b * nk; }
   state.baseExposure = renderer.toneMappingExposure; state.baseHemi = hemi.intensity; state.baseSun = sun.intensity;
   if (finishPass) { const fu = finishPass.uniforms; fu.warm.value = LOOK.warm; fu.contrast.value = LOOK.contrast; fu.saturation.value = LOOK.sat; fu.greens.value = LOOK.greens; fu.lift.value = LOOK.lift; fu.skyPop.value = LOOK.skyPop; fu.shadeWB.value.set(...LOOK.shadeWB); }
   if (bloomPass) { bloomPass.strength = 0.07 + 0.3 * dusk; bloomPass.threshold = 0.95 - 0.35 * dusk; bloomPass.radius = 0.45; state.bloomBase = { s: bloomPass.strength, t: bloomPass.threshold }; }
@@ -1386,13 +1441,15 @@ function setInteriorGain(g) {
 }
 function scheduleEnv() {
   envPending = true;
-  const wait = Math.max(0, 260 - (performance.now() - lastEnvAt));
+  const wait = IN.ready && IN.k > 0.5 ? 170 : Math.max(0, 260 - (performance.now() - lastEnvAt));
   clearTimeout(envTimer);
   envTimer = setTimeout(() => { if (envPending) updateEnvironment(); }, wait);
 }
 function updateEnvironment() {
   envPending = false;
   lastEnvAt = performance.now();
+  hourDrag = false;
+  if (IN.roomEnvLate) { IN.roomEnvLate = false; applyInterior(); }
   const rt = pmrem.fromScene(skyEnvScene, 0, 1, 3000);
   if (envRT) envRT.dispose();
   envRT = rt;
@@ -1969,6 +2026,8 @@ function loop(now) {
   if (lots && lots.models) lots.models.tick(camera, now);
   outdoorTick(now);
   if (stepLeaves(dt)) invalidate();
+  if (stepTraffic(dt)) invalidate();
+  if (stepHallDoor(dt)) invalidate();
   const animating = !!state.anim;
   if (!animating && orbit) {
     controls.autoRotate = ui.rotate.getAttribute('aria-pressed') === 'true';
@@ -2126,7 +2185,7 @@ function setupInteriorLighting() {
   // sonde de lumière (harmoniques sphériques) : rebond coloré par les murs et le sol de la pièce occupée ; présente
   // dès le démarrage (les programmes sont compilés avec USE_LIGHT_PROBES), intensité nulle hors des logements
   IN.probe = new THREE.LightProbe(); IN.probe.intensity = 0; scene.add(IN.probe);
-  IN.probeCur = new THREE.SphericalHarmonics3(); IN.probeMap = new Map(); IN.probeFade = 0;
+  IN.probeCur = new THREE.SphericalHarmonics3(); IN.probeMap = new Map(); IN.probeLast = new Map(); IN.probeFade = 0;
   // les vitrages ne portent pas d'ombre : le soleil entre par les baies (et éclaire les coupes)
   scene.traverse((o) => { if (o.isMesh && o.material && (o.material === M.glass || /:glass$/.test(o.name || ''))) o.castShadow = false; });
   // environnement « pièce »
@@ -2386,7 +2445,43 @@ function assignSkyLights(lotId, k) {
 // Tache de soleil de chaque baie : centre au sol et part du vitrage réellement ensoleillée
 // (rayons vers le soleil lancés contre le bâtiment : balcons, débords et refends masquent).
 // Calculé seulement quand l'heure ou le logement change.
-const _sunRay = new THREE.Raycaster();
+// Masques du soleil : gros œuvre seulement (façades, balcons, toiture, rez-de-chaussée), triangles en repère monde
+// relevés une fois. Le lancer de rayons de three parcourait à chaque rayon tous les maillages du bâtiment
+// (mobilier et pièces simulées compris) : ~17 ms par rayon, soit plus d'une demi-seconde par changement d'heure.
+let sunOcc = null;
+function sunOccluders() {
+  if (sunOcc) return sunOcc;
+  const out = [], v = new THREE.Vector3();
+  building.updateMatrixWorld(true);
+  building.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes.position) return;
+    const m = o.material, nm = o.name || '';
+    if (!m || Array.isArray(m) || m.transparent || m === M.glass) return;
+    if (/^(interieurs|mobilier|canopee_|models)/.test(nm)) return;
+    const pa = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : pa.count;
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(pa, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld); out.push(v.x, v.y, v.z); }
+  });
+  sunOcc = new Float32Array(out);
+  return sunOcc;
+}
+// vrai si le segment o + t·d (0 < t < far) touche un masque (Möller–Trumbore, sans tri : la première touche suffit)
+function sunBlocked(o, d, far) {
+  const T = sunOccluders(), ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
+  for (let i = 0; i < T.length; i += 9) {
+    const ax = T[i], ay = T[i + 1], az = T[i + 2];
+    const e1x = T[i + 3] - ax, e1y = T[i + 4] - ay, e1z = T[i + 5] - az, e2x = T[i + 6] - ax, e2y = T[i + 7] - ay, e2z = T[i + 8] - az;
+    const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+    const det = e1x * px + e1y * py + e1z * pz;
+    if (det > -1e-9 && det < 1e-9) continue;
+    const inv = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az;
+    const u = (tx * px + ty * py + tz * pz) * inv; if (u < 0 || u > 1) continue;
+    const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+    const w = (dx * qx + dy * qy + dz * qz) * inv; if (w < 0 || u + w > 1) continue;
+    const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+    if (t > 1e-4 && t < far) return true;
+  }
+  return false;
+}
 function sunPatches() {
   const s = state.sun; if (!s) return;
   const key = `${IN.lotId}|${IN.floor}|${state.hour.toFixed(2)}|${state.season}`;
@@ -2405,8 +2500,7 @@ function sunPatches() {
     let vis = 0;
     for (const [a, h] of [[0, 0], [-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) {
       const o = c.clone().addScaledVector(hor, a * w.w).add(new THREE.Vector3(0, h * w.h, 0)).addScaledVector(outN, 0.12);
-      _sunRay.set(o, dir); _sunRay.far = 40;
-      if (!_sunRay.intersectObject(building, true).some((x) => x.object.visible && x.object.material && !x.object.material.transparent && x.object.material !== M.glass)) vis += 0.2;
+      if (!sunBlocked(o, dir, 40)) vis += 0.2;
     }
     if (vis <= 0) return;
     // centre de la tache au sol (le rayon descend de la baie vers l'intérieur), limité à 4 m de la baie
@@ -2591,9 +2685,14 @@ function makeReflector(mr) {
   }
   // UV du disque : CircleGeometry les donne déjà en [0,1]² sur le carré englobant
   // reflet net comme la pièce : ~1 texel par pixel d'écran pour un miroir vu à 1–2 m, MSAA en qualité haute
-  const hi = state.quality === 'high' && !MIR_TOUCH, res = hi ? 512 : MIR_TOUCH ? 320 : 448, tw = Math.round(mr.W >= mr.H ? res : res * mr.W / mr.H), th = Math.round(mr.W >= mr.H ? res * mr.H / mr.W : res);
+  // (grand miroir du hall, 2,6 m : 512 px étirés sur tout l'écran donnaient un reflet flou et moiré — la définition suit
+  // maintenant la taille du miroir, ~700 px par mètre en qualité haute)
+  const hi = state.quality === 'high' && !MIR_TOUCH, big = Math.max(mr.W, mr.H);
+  const res = Math.round(hi ? THREE.MathUtils.clamp(big * 700, 512, 1792) : MIR_TOUCH ? THREE.MathUtils.clamp(big * 320, 320, 768) : THREE.MathUtils.clamp(big * 450, 448, 1152)), tw = Math.round(mr.W >= mr.H ? res : res * mr.W / mr.H), th = Math.round(mr.W >= mr.H ? res * mr.H / mr.W : res);
   const R = new Reflector(geo, { textureWidth: Math.max(64, tw), textureHeight: Math.max(64, th), clipBias: 0.003, multisample: hi ? 4 : 0, color: new THREE.Color(0.86, 0.9, 0.89), shader: MirrorShader });
   R.material.uniforms.color.value.setRGB(0.86, 0.9, 0.89);
+  // miroir vu de loin : la texture est alors plus fine que l'écran — mipmaps + anisotropie, sinon les lignes fines scintillent
+  { const rt = R.getRenderTarget && R.getRenderTarget(); if (rt && res > 600) { rt.texture.generateMipmaps = true; rt.texture.minFilter = THREE.LinearMipmapLinearFilter; rt.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } }
   R.material.uniforms.uSize.value.set(mr.W, mr.H);
   R.material.uniforms.uRound.value = mr.round ? 1 : 0; R.material.uniforms.uRR.value = mr.rr || 0;
   R.position.copy(mr.c).addScaledVector(mr.n, 0.0025);
@@ -2607,7 +2706,8 @@ function makeReflector(mr) {
     if (cam !== camera) return;
     if (primed && !MIR.dirty && last.equals(cam.matrixWorld) && lastP.equals(cam.projectionMatrix)) return;
     // en mouvement : une image sur deux suffit (le reflet suit avec 16 ms de retard, imperceptible)
-    if (primed && !MIR.dirty && (MIR.frame & 1) === 1) return;
+    // (plus de saut d'une image sur deux : le reflet gardé d'une image précédente ne couvrait plus le bord de l'écran
+    // quand on tourne — plaque étirée en rayures au bord du miroir — et pouvait rester figé ainsi à l'arrêt)
     primed = true; last.copy(cam.matrixWorld); lastP.copy(cam.projectionMatrix);
     // pas de miroir dans le miroir (évite la récursion entre deux miroirs actifs) ; le jardin (feuillage
     // instancié, coûteux) n'est pas rendu dans le reflet : les miroirs sont en salle d'eau / entrée
@@ -2615,7 +2715,12 @@ function makeReflector(mr) {
     const lv = landscape && landscape.visible; if (lv) landscape.visible = false;
     // dans le reflet : ombres de ciel PCF simples (le PCSS y doublerait le coût pour un détail invisible)
     const rad = IN.sky.map((L) => L.shadow.radius); IN.sky.forEach((L) => { L.shadow.radius = 1; });
-    withoutShadowPass(() => render.call(this, r, sc, cam));
+    // cadrage décalé (setViewOffset, panneau ouvert ou étage visité) : la caméra du reflet est l'image miroir de la
+    // nôtre, son décalage horizontal doit donc être inversé — sinon une bande du miroir (2 × le décalage) sort de la
+    // texture et s'étire en rayures horizontales au bord de l'écran
+    const pe = cam.projectionMatrix.elements, e8 = pe[8];
+    pe[8] = -e8;
+    try { withoutShadowPass(() => render.call(this, r, sc, cam)); } finally { pe[8] = e8; }
     IN.sky.forEach((L, i) => { L.shadow.radius = rad[i]; });
     if (lv) landscape.visible = true;
     others.forEach((x) => { x.visible = true; });
@@ -2655,7 +2760,7 @@ function stepMirrors() {
 // unique de la scène glisse vers celle de la pièce occupée (aucun rendu supplémentaire, fondu de ~0,4 s)
 let LPG = null, LPGp = null;
 const _probeTmp = new THREE.SphericalHarmonics3(), _probeCam = new THREE.Matrix4();
-let probeStill = 0;
+let probeStill = 0, probeAt = 0;
 function probeKey(room) { return `${IN.floor}|${IN.lotId}|${room.name}|${state.hour.toFixed(2)}|${state.season}`; }
 function captureProbe(room) {
   if (!LPG) { if (!LPGp) LPGp = import('three/addons/lights/LightProbeGenerator.js').then((m) => { LPG = m.LightProbeGenerator; }); return false; }
@@ -2666,7 +2771,11 @@ function captureProbe(room) {
   IN.probeCC.position.set(cx, fy + 1.35, cz); IN.probeCC.updateMatrixWorld(true);
   const pi = IN.probe.intensity, au = IN.sky.map((L) => L.shadow.autoUpdate), nu = renderer.shadowMap.needsUpdate;
   IN.probe.intensity = 0; IN.sky.forEach((L) => { L.shadow.autoUpdate = false; }); renderer.shadowMap.needsUpdate = false;
-  try { IN.probeCC.update(renderer, scene); IN.probeMap.set(probeKey(room), LPG.fromCubeRenderTarget(renderer, IN.probeRT).sh.clone()); }
+  try {
+    IN.probeCC.update(renderer, scene);
+    const sh = LPG.fromCubeRenderTarget(renderer, IN.probeRT).sh.clone();
+    IN.probeMap.set(probeKey(room), sh); IN.probeLast.set(`${IN.floor}|${IN.lotId}|${room.name}`, sh);
+  }
   catch (e) { IN.probeMap.set(probeKey(room), null); }
   finally { IN.probe.intensity = pi; IN.sky.forEach((L, i) => { L.shadow.autoUpdate = au[i]; }); renderer.shadowMap.needsUpdate = nu; }
   return true;
@@ -2688,19 +2797,35 @@ function warmStairFloors(still) {
   finally { renderer.setRenderTarget(prevRT); root.visible = vis; renderer.shadowMap.autoUpdate = sh; renderer.shadowMap.needsUpdate = nu; }
   return false;
 }
+// Lampes du logement : allumées le soir et en hiver seulement. Leur allumage change le nombre de sources, donc la
+// variante de chaque programme d'affichage : la première fois, tout se compilait d'un coup au changement d'heure ou
+// de saison (image figée plusieurs secondes). L'autre état (allumé si éteint, et inversement) est donc préparé au
+// repos, en parallèle (compileAsync), dès qu'on est dans un logement et après chaque arrivée de mobilier.
+let lampWarmKey = '', lampWarmAt = 0, lampWarmN = 0;
+function warmLampPrograms(now) {
+  const key = `${IN.lotId}|${IN.floor}|${IN.nSky}|${lampWarmN}`;
+  if (key === lampWarmKey || now - lampWarmAt < 1500) return;
+  lampWarmKey = key; lampWarmAt = now;
+  const pr = [...IN.lamps, ...IN.downs], vis = pr.map((L) => L.visible);
+  try { pr.forEach((L, i) => { L.visible = !vis[i]; }); compileForComposer(scene); }
+  catch (e) { /* compilé à la volée */ }
+  finally { pr.forEach((L, i) => { L.visible = vis[i]; }); }
+}
 function stepProbes(dt, now) {
   if (!IN.probe || !lots) return false;
   if (!_probeCam.equals(camera.matrixWorld)) { _probeCam.copy(camera.matrixWorld); probeStill = now; }
   const still = now - probeStill > 350 && !state.anim && !(cfg.cut && cfg.cut.anim);
   warmStairFloors(still);
+  if (still && now - hourAt > 320 && IN.on && IN.k > 0.99 && IN.lotId) warmLampPrograms(now);
   // captures au repos : la pièce occupée d'abord, puis les autres pièces du logement
-  if (still && IN.k > 0.5 && IN.lotId && IN.floor != null) {
+  if (still && now - hourAt > 320 && now - probeAt > 140 && IN.k > 0.5 && IN.lotId && IN.floor != null) {
     const L = lots.lot && lots.lot(IN.lotId), rooms = L ? L.rooms : [];
     const order = IN.curRoom ? [rooms.find((r) => r.name === IN.curRoom.name), ...rooms].filter(Boolean) : rooms;
     const next = order.find((r) => !IN.probeMap.has(probeKey(r)));
-    if (next) { captureProbe(next); return true; }
+    if (next) { probeAt = now; captureProbe(next); return true; }
   }
-  const sh = IN.curRoom && IN.k > 0.01 ? IN.probeMap.get(probeKey(IN.curRoom)) : null;
+  // heure ou saison changée : la sonde précédente de la pièce reste en place jusqu'à la nouvelle capture (pas de trou de lumière)
+  const sh = IN.curRoom && IN.k > 0.01 ? IN.probeMap.get(probeKey(IN.curRoom)) || IN.probeLast.get(`${IN.floor}|${IN.lotId}|${IN.curRoom.name}`) || null : null;
   const f0 = IN.probeFade, a = 1 - Math.exp(-dt * 6);
   IN.probeFade = f0 + ((sh ? 1 : 0) - f0) * a;
   let moved = Math.abs(IN.probeFade - f0) > 1e-3;
@@ -2790,7 +2915,10 @@ function applyInterior(exposureOnly = false) {
   }
   if (on) {
     const key = `${IN.lotId}|${state.hour.toFixed(2)}|${state.season}`;
-    if (key !== IN.roomEnvKey) { IN.roomEnvKey = key; updateRoomEnv(IN.outDir || new THREE.Vector3(0, 0, 1), s); }
+    if (key !== IN.roomEnvKey) {
+      if (hourDrag && IN.envRT) IN.roomEnvLate = true;   // curseur en mouvement : reflets de pièce au repos du curseur
+      else { IN.roomEnvKey = key; updateRoomEnv(IN.outDir || new THREE.Vector3(0, 0, 1), s); }
+    }
   }
   const envOn = on && k > 0.5 && IN.envRT;
   for (const m of interiorMaterials()) { const e = envOn ? IN.envRT.texture : null; if (m.envMap !== e) m.envMap = e; }
@@ -2899,7 +3027,7 @@ function measure(now) {
     ui.fps.textContent = `${Math.round(state.fps)} i/s`;
     if (state.auto && now - state.qualityChangedAt > 3000 && !motionActive()) {
       // définition native : on accepte 30 i/s réguliers ; on ne descend que si même 30 ne tient pas
-      if (state.fps < (state.quality === 'native' ? 27 : 40)) {
+      if (state.fps < (state.quality === 'native' || state.quality === 'high' ? 22 : 40)) {
         state.lowFpsStreak++;
         const idx = QUALITY_ORDER.indexOf(state.quality);
         if (state.lowFpsStreak >= 1 && idx < QUALITY_ORDER.length - 1) {
@@ -3078,6 +3206,7 @@ const cfg = {
 // Plans de coupe : horizontal (y > cutY) ET dans l'emprise du bâtiment (clipIntersection) :
 // le paysage hors emprise (arbres, sol) n'est jamais découpé, les plantes des balcons le sont.
 const CLIP = [];
+const CLIP_WIDE = [];
 let hPlane = null;
 const FMT_EUR = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const ZONE_LABEL = { A: 'côté rue', B: 'côté jardin' };
@@ -3199,6 +3328,13 @@ function setupClipping() {
     new THREE.Plane(new THREE.Vector3(-1, 0, 0), bounds.minX - m),
     new THREE.Plane(new THREE.Vector3(0, 0, 1), -(bounds.maxZ + m)),
     new THREE.Plane(new THREE.Vector3(0, 0, -1), bounds.minZ - m));
+  // plantes des balcons et du toit : leurs feuilles débordent de l'emprise, d'où une marge plus large (sinon des bouts flottent)
+  const mw = 2.6;
+  CLIP_WIDE.push(hPlane,
+    new THREE.Plane(new THREE.Vector3(1, 0, 0), -(bounds.maxX + mw)),
+    new THREE.Plane(new THREE.Vector3(-1, 0, 0), bounds.minX - mw),
+    new THREE.Plane(new THREE.Vector3(0, 0, 1), -(bounds.maxZ + mw)),
+    new THREE.Plane(new THREE.Vector3(0, 0, -1), bounds.minZ - mw));
   renderer.localClippingEnabled = true;
   patchShadowPass();
   const interiors = new Set();
@@ -3224,6 +3360,12 @@ function setupClipping() {
   };
   building.traverse((o) => visit(o, !interiors.has(o)));
   landscape.traverse((o) => visit(o, false));
+  const hb = new THREE.Box3();
+  landscape.traverse((o) => {
+    if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+    if (o.isInstancedMesh) { if (!o.boundingBox) o.computeBoundingBox(); hb.copy(o.boundingBox).applyMatrix4(o.matrixWorld); } else hb.setFromObject(o);
+    if (hb.min.y > 2 && o.material.clippingPlanes === CLIP) { o.material.clippingPlanes = CLIP_WIDE; o.material.needsUpdate = true; }
+  });
 }
 // faces doubles seulement pendant la coupe (programmes compilés une fois au chargement)
 function setSections(on) {
@@ -4094,14 +4236,16 @@ async function setupNavigation() {
   const mod = MAQ.nav ? await tryImport('./nav.js') : null;
   const fp = bounds;
   const sx0 = fp.minX, sx1 = fp.maxX, sz0 = fp.minZ, sz1 = fp.socleMaxZ ?? 0.4;
-  // façade de la rue ouverte au droit de la porte du hall (l'intérieur relève de lots.colliders(0))
+  // façade de la rue : fermée au droit de la porte du hall tant que le vantail n'est pas ouvert (stepHallDoor)
   const lay = building.userData && building.userData.layout;
   const door = (lay && lay.rdc && lay.rdc.door) || [2.82, 4.14];
   const dA = door[0] - 0.05, dB = door[1] + 0.05;
   const buildingSegs = [
-    { a: [sx0, sz1], b: [dA, sz1] }, { a: [dB, sz1], b: [sx1, sz1] }, { a: [sx1, sz1], b: [sx1, sz0] },
+    { a: [sx0, sz1], b: [sx1, sz1] }, { a: [sx1, sz1], b: [sx1, sz0] },
     { a: [sx1, sz0], b: [sx0, sz0] }, { a: [sx0, sz0], b: [sx0, sz1] },
   ];
+  HD.closed = buildingSegs;
+  HD.opened = [{ a: [sx0, sz1], b: [dA, sz1] }, { a: [dB, sz1], b: [sx1, sz1] }, ...buildingSegs.slice(1)];
   // garde-corps des balcons (rive avant et retour droit) pour la balade à l'étage
   const fx1 = fp.maxX, bz1 = fp.maxZ;
   const rails = [{ a: [-0.6, bz1], b: [fx1, bz1] }, { a: [fx1, bz1], b: [fx1, -11] }];

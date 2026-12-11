@@ -794,6 +794,7 @@ export function createCar(THREE, opts = {}) {
     panoroof: opts.panoroof ?? (model === 'suv' && r() < 0.6),
     blackRoof: opts.blackRoof ?? (model === 'citadine' && r() < 0.5),
   };
+  if (GLB[opts.glb]) return glbCar(THREE, opts, r, pick);
   const key = [model, style.rim, style.rimFinish, style.caliper, style.interior, style.steer.toFixed(3), style.panoroof, style.blackRoof, seed].join('|');
   let entry = GEO.get(key);
   if (!entry) { entry = buildCar(C, style); GEO.set(key, entry); }
@@ -814,6 +815,138 @@ export function createCar(THREE, opts = {}) {
   }
   group.userData = { car: true, model, style, plate, triangles: entry.tris, dims: entry.dims, perMat: entry.perMat, bodyTris: entry.bodyTris, stations: entry.stations };
   return group;
+}
+// ------------------------------------------------------------------ voitures modélisées dans Blender (outils/voitures/voiture.py)
+const GLB = {
+  mini: { L: 3.85, W: 1.727, H: 1.414, fo: 0.76, wb: 2.495, track: 1.5, tire: { R: 0.31, w: 0.205 } },   // Mini Cooper S 2014, modèle Sketchfab texturé
+  audi: { L: 4.757, W: 1.843, H: 1.386, fo: 0.88, wb: 2.824, track: 1.58, tire: { R: 0.34, w: 0.245 }, twoSided: true },   // Audi A5 Sportback 2021, modèle Sketchfab allégé dans Blender
+  range: { L: 4.946, W: 2.047, H: 1.82, fo: 0.87, wb: 2.997, track: 1.7, tire: { R: 0.4, w: 0.285 }, twoSided: true },   // Range Rover Sport 2023, modèle Sketchfab allégé dans Blender
+};
+const GLB_P = new Map();
+function vcMat(m) {                   // même matériau, modulé par l'occlusion calculée par sommet dans Blender
+  const key = 'vc:' + m.name;
+  if (MATS.has(key)) return MATS.get(key);
+  const c = m.clone(); c.name = key; c.vertexColors = true; c.userData.car = true; MATS.set(key, c); return c;
+}
+// maillages compressés (Draco) : décodeur pris sur le même CDN que three, hors du fil principal
+let LOADER_P = null;
+function glbLoader() {
+  if (!LOADER_P) LOADER_P = Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js')]).then(([g, d]) => {
+    const draco = new d.DRACOLoader().setDecoderPath(new URL('../libs/draco/gltf/', import.meta.resolve('three/addons/loaders/DRACOLoader.js')).href);
+    return new g.GLTFLoader().setDRACOLoader(draco); });
+  return LOADER_P;
+}
+function dsMat(THREE, m) {              // modèle à simple paroi : même matériau, visible des deux côtés
+  if (m.side === THREE.DoubleSide) return m;
+  const key = 'ds:' + m.name;
+  if (MATS.has(key)) return MATS.get(key);
+  const c = m.clone(); c.name = key; c.side = THREE.DoubleSide; c.userData.car = true; MATS.set(key, c); return c;
+}
+function glbCar(THREE, opts, r, pick) {
+  const name = opts.glb, C = GLB[name];
+  const plate = `${pick([...PLATE_L])}${pick([...PLATE_L])}-${String(100 + Math.floor(r() * 899))}-${pick([...PLATE_L])}${pick([...PLATE_L])}`;
+  const group = new THREE.Group(); group.name = 'voiture:' + name;
+  const sg = new THREE.PlaneGeometry(C.W + 0.6, C.L + 0.7); sg.rotateX(-Math.PI / 2); sg.translate(0, 0.012, 0);
+  const sh = new THREE.Mesh(sg, shadowMat(name, C)); sh.name = `voiture:${name}:shadow`; sh.renderOrder = -1; sh.raycast = () => {}; sh.userData.noAO = true; group.add(sh);
+  group.userData = { car: true, model: name, plate, dims: { L: C.L, W: C.W, H: C.H } };
+  const pick2 = (mk) => mk === 'paint' ? paintMat(opts.color ?? 0x3a3e43, opts) : mk === 'plate' ? plateMat(plate)
+    : mk === 'rim' ? MATS.get('rim_' + (opts.rimFinish ?? 'alu')) : mk === 'caliper' ? MATS.get('caliper_' + (opts.caliper ?? 'grey')) : MATS.get(mk) ?? MATS.get('plastic');
+  if (!GLB_P.has(name)) GLB_P.set(name, glbLoader().then((ld) => ld.loadAsync(new URL(`./assets/models/voitures/${name}.glb?v=14`, import.meta.url).href)));
+  GLB_P.get(name).then((gltf) => {
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const mk = o.material.name;
+      if (!o.userData.baked) { const b = o.geometry.clone().applyMatrix4(o.matrixWorld); if (mk === 'plate') { const uv = b.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); } o.userData.baked = b; }
+      const g = o.userData.baked;   // partagée par tous les exemplaires du modèle
+      let mat;
+      if (mk === 'plate') mat = pick2(mk);
+      else if (mk === 'paint' || mk === 'rim' || mk === 'caliper' || MATS.has(mk)) mat = g.attributes.color ? vcMat(pick2(mk)) : pick2(mk);
+      else {                            // matériau propre au modèle : on garde celui de l'auteur
+        const key = `glb:${name}:${mk}`;
+        if (!MATS.has(key)) { const c = o.material; c.name = 'car:' + key; c.userData.car = true; c.envMapIntensity = 1; MATS.set(key, c); }
+        mat = MATS.get(key);
+      }
+      if (C.twoSided && mk !== 'plate') mat = dsMat(THREE, mat);
+      const m = new THREE.Mesh(g, mat);
+      m.name = `voiture:${name}:${mk}`; if (mk === 'glass' || mat.transparent) { m.renderOrder = 1; m.userData.noAO = true; }
+      group.add(m);
+    });
+    if (opts.spin) spinWheels(THREE, group);
+    group.userData.loaded = true;
+  }).catch((e) => console.warn('[cars] modèle indisponible', name, e));
+  return group;
+}
+// roues tournantes : les triangles compris dans le volume de chaque roue (repéré sur les pneus) sont détachés de la
+// caisse et regroupés autour de leur moyeu ; les étriers restent fixes
+function spinWheels(THREE, group) {
+  const meshes = group.children.filter((m) => m.isMesh && !/:(shadow|plate)$/.test(m.name));
+  const tyres = meshes.filter((m) => /:(rubber|.*wheel.*)$/i.test(m.name));
+  if (!tyres.length) return;
+  const W = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const b = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9 };
+    for (const m of tyres) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (x * sx <= 0 || z * sz <= 0) continue;
+      if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; if (z < b.z0) b.z0 = z; if (z > b.z1) b.z1 = z; } }
+    if (b.x1 < b.x0) continue;
+    const R = (b.y1 - b.y0) / 2, g = new THREE.Group(); g.name = 'roue'; g.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
+    W.push({ sx, in: sx > 0 ? b.x0 - 0.1 : b.x1 + 0.1, out: sx > 0 ? b.x1 + 0.03 : b.x0 - 0.03, cy: g.position.y, cz: g.position.z, R, g });
+  }
+  const take = (src, tris) => { const g = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(src.attributes)) { const n = a.itemSize, out = new a.array.constructor(tris.length * 3 * n); let o = 0; for (const t of tris) for (let v = 0; v < 3; v++) for (let c = 0; c < n; c++) out[o++] = a.array[(t * 3 + v) * n + c]; g.setAttribute(k, new THREE.BufferAttribute(out, n, a.normalized)); }
+    return g; };
+  for (const m of meshes) {
+    if (/callip|caliper/i.test(m.name)) continue;
+    const base = m.geometry;
+    if (!base.userData.split) {                       // découpe faite une fois par modèle, réutilisée par chaque exemplaire
+      const src = base.index ? base.toNonIndexed() : base, p = src.attributes.position, nT = p.count / 3;
+      const keep = [], per = W.map(() => []);
+      for (let t = 0; t < nT; t++) {
+        const i = t * 3, x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+        let k = -1;
+        for (let w = 0; w < W.length; w++) { const q = W[w]; if ((q.sx > 0 ? x > q.in && x < q.out : x < q.in && x > q.out) && Math.hypot(y - q.cy, z - q.cz) < q.R + 0.012) { k = w; break; } }
+        if (k < 0) keep.push(t); else per[k].push(t);
+      }
+      base.userData.split = keep.length === nT ? { keep: base, per: [] } : { keep: take(src, keep), per: per.map((tris, w) => { if (!tris.length) return null; const g = take(src, tris), q = W[w]; g.translate(-q.g.position.x, -q.cy, -q.cz); return g; }) };
+      if (src !== base) src.dispose();
+    }
+    const sp = base.userData.split;
+    sp.per.forEach((g, w) => { if (!g) return; const wm = new THREE.Mesh(g, m.material); wm.name = m.name + ':roue'; wm.renderOrder = m.renderOrder; Object.assign(wm.userData, m.userData); W[w].g.add(wm); });
+    m.geometry = sp.keep;
+  }
+  for (const q of W) group.add(q.g);
+  group.userData.wheels = W.map((q) => ({ obj: q.g, R: q.R }));
+}
+// circulation : les trois modèles roulent sur la rue (x de -span à +span), à droite, roues en rotation
+export function createTraffic(THREE, o = {}) {
+  const group = new THREE.Group(); group.name = 'circulation';
+  // la rue fait 300 m ; les voitures bouclent sur 440 m et restent cachées hors de la chaussée : les écarts sont irréguliers
+  const span = o.span ?? 220, road = o.road ?? 148, y = o.y ?? 0.012;
+  const KMH = 1 / 3.6;
+  const defs = o.cars ?? [
+    { glb: 'audi', color: 0xd4d6d8, lane: 0, x: -185, v: 50 * KMH, seed: 31, rimFinish: 'graphite' },
+    { glb: 'mini', color: 0x1f3a2c, lane: 0, x: -70, v: 44 * KMH, dz: 0.12, seed: 34, rimFinish: 'alu' },
+    { glb: 'range', color: 0x59626b, lane: 0, x: 105, v: 47 * KMH, dz: -0.1, seed: 35, rimFinish: 'graphite' },
+    { glb: 'mini', color: 0x8f1418, lane: 1, x: 160, v: 48 * KMH, dz: -0.1, seed: 32, rimFinish: 'alu' },
+    { glb: 'range', color: 0x15171a, lane: 1, x: 5, v: 45 * KMH, seed: 33, rimFinish: 'graphite' },
+    { glb: 'audi', color: 0x1c2c47, lane: 1, x: -125, v: 51 * KMH, dz: 0.1, seed: 36, rimFinish: 'alu' },
+  ];
+  const lanes = o.lanes ?? [{ z: 12.95, dir: 1 }, { z: 9.55, dir: -1 }];   // circulation à droite : vers l'est côté sud, vers l'ouest côté immeuble
+  const cars = defs.map((d) => { const L = lanes[d.lane], g = createCar(THREE, { caliper: 'grey', ...d, model: 'berline', spin: true });
+    g.position.set(d.x, y, L.z + (d.dz || 0)); g.rotation.y = L.dir > 0 ? Math.PI / 2 : -Math.PI / 2; group.add(g); return { g, lane: d.lane, dir: L.dir, v0: d.v, v: d.v }; });
+  const loop = 2 * span;
+  return { group, cars,
+    update(dt) {
+      for (const c of cars) {
+        // on ne double pas : derrière une voiture plus lente, on se cale sur sa vitesse à une vingtaine de mètres
+        let target = c.v0;
+        for (const q of cars) { if (q === c || q.lane !== c.lane) continue; const gap = (((q.g.position.x - c.g.position.x) * c.dir) % loop + loop) % loop; if (gap < 22) target = Math.min(target, q.v0 * (gap < 12 ? 0.9 : 1)); }
+        c.v += (target - c.v) * Math.min(1, dt * 0.8);
+        let x = c.g.position.x + c.dir * c.v * dt; if (x > span) x -= loop; else if (x < -span) x += loop; c.g.position.x = x;
+        c.g.visible = Math.abs(x) < road;
+        const ws = c.g.userData.wheels; if (ws) for (const w of ws) w.obj.rotation.x += c.v * dt / w.R;
+      }
+    } };
 }
 export function disposeCars() {
   for (const e of GEO.values()) for (const [, g] of e.parts) g.dispose();

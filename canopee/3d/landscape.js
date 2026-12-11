@@ -775,6 +775,7 @@ export function createLandscape(THREE, M, bud = {}) {
       unit(o); o.y = Math.abs(o.y) * 0.9 - 0.15;
       o.normalize();
       p.copy(c).addScaledVector(o, R * Math.pow(rnd(), 0.4) * 0.8); p.y = c.y + (p.y - c.y) * sq; if (p.y < y + 0.03) p.y = y + 0.03;
+      if (opt.clamp) opt.clamp(p);   // massif adossé à un mur : le feuillage reste devant (il traversait la façade jusque dans le hall)
       yv.copy(o).add(unit(tmp).multiplyScalar(0.6)); yv.y += 0.2;
       quatYZ(yv, unit(tmp), q);
       const s = rr(0.28, 0.42) * (opt.card ?? 1);
@@ -810,6 +811,7 @@ export function createLandscape(THREE, M, bud = {}) {
       soilGeos.push(worldUV(g));
 
       // plantation en dérives (bruit) avec étagement : haut près du mur, bas devant
+      const WM = 0.26, wallClamp = wall === 'z0' ? (p) => { if (p.z < z0 + WM) p.z = z0 + WM; } : wall === 'z1' ? (p) => { if (p.z > z1 - WM) p.z = z1 - WM; } : wall === 'x0' ? (p) => { if (p.x < x0 + WM) p.x = x0 + WM; } : wall === 'x1' ? (p) => { if (p.x > x1 - WM) p.x = x1 - WM; } : null;
       const step = 0.4;
       for (let x = x0 + 0.2; x < x1 - 0.1; x += step) for (let z = z0 + 0.2; z < z1 - 0.1; z += step) {
         const px = x + rr(-0.4, 0.4) * step, pz = z + rr(-0.4, 0.4) * step;
@@ -822,7 +824,7 @@ export function createLandscape(THREE, M, bud = {}) {
         const rot = qY(rnd() * Math.PI * 2, Q);
         if (n < 0.33) {
           const tint = rnd() < 0.2 ? [1.1, 1.08, 0.75] : rnd() < 0.2 ? [0.8, 0.9, 0.95] : [1, 1, 1];
-          shrub(px, 0.015, pz, rr(0.38, 0.62) * hf, { tint, batch: rnd() < 0.3 ? B.shrubA : B.shrub, dens: 60 });
+          shrub(px, 0.015, pz, rr(0.38, 0.62) * hf, { tint, batch: rnd() < 0.3 ? B.shrubA : B.shrub, dens: 60, clamp: wallClamp });
         } else if (n < 0.46) B.grass.add(P, rot, new V3(rr(0.55, 0.8) * hf, rr(0.5, 0.85) * hf, rr(0.55, 0.8) * hf), tintGrass());
         else if (n < 0.6) { const k = rnd() < 0.5 ? 0 : 1; const s = rr(0.4, 0.6) * hf; B['rosette' + k].add(P, rot, new V3(s, s * rr(0.8, 1.1), s), [rr(0.85, 1.05), rr(0.9, 1.05), rr(0.8, 1)]); }
         else if (n < 0.65) { const s = rr(0.5, 0.7); B.lav.add(P, rot, new V3(s, s * hf, s), [1, 1, 1]); }

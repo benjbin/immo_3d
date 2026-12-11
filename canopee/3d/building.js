@@ -245,6 +245,7 @@ export function createBuilding(THREE, M) {
   }
 
   const leaves = [];   // vantaux coulissants (groupes animés par viewer.js)
+  let hallDoor = null; // vantail battant de la porte du hall (groupe animé par viewer.js)
   // Menuiserie complète : cadre, meneaux, vitrage en retrait, fond d'intérieur, appui
   function windowUnit(F, o) {
     const { s0, s1, y0, y1 } = o;
@@ -463,8 +464,11 @@ export function createBuilding(THREE, M) {
     fbox(F, 'frameDark', d1 - 0.06, d1, 0, HG, 0.14, 0.22);
     fbox(F, 'frameDark', d0 + 0.06, d1 - 0.06, HG - 0.06, HG, 0.14, 0.22);
     const lx0 = d0 + 0.064, lx1 = d1 - 0.064, ly0 = 0.046, ly1 = HG - 0.064, zl0 = Zd(0.215), zl1 = Zd(0.165);
-    box('frameDark', d0 + 0.06, d1 - 0.06, 0, HG - 0.06, Zd(0.22), Zd(0.2));                     // joint de feuillure, sombre derrière le jeu du vantail
     const strip = [lx0 + 0.16, lx0 + 0.27, 0.32, 2.02];
+    // le vantail forme son propre groupe (« porteHall ») : il pivote vers le hall à l'approche du promeneur (viewer.js)
+    grp = 'porteHall';
+    hallDoor = { name: grp, hinge: [lx0, zl0], c: [(d0 + d1) / 2, 0.4], span: [d0, d1] };
+    box('frameDark', lx0, lx1, ly0, ly1, Zd(0.22), Zd(0.2));                                       // contre-face sombre du vantail (côté hall), derrière le jeu
     cbox('doorDark', lx0, strip[0], ly0, ly1, zl0, zl1, 0.005, flatD);
     cbox('doorDark', strip[1], lx1, ly0, ly1, zl0, zl1, 0.005, flatD);
     box('doorDark', strip[0], strip[1], ly0, strip[2], zl0, zl1 - 0.001, '', flatD);
@@ -472,7 +476,7 @@ export function createBuilding(THREE, M) {
     // oculus : cadre inox fin, vitrage en retrait
     for (const [a, b, c, e] of [[strip[0], strip[0] + 0.008, strip[2], strip[3]], [strip[1] - 0.008, strip[1], strip[2], strip[3]], [strip[0], strip[1], strip[2], strip[2] + 0.008], [strip[0], strip[1], strip[3] - 0.008, strip[3]]]) box('metal', a, b, c, e, zl1 - 0.02, zl1 + 0.002);
     fquad(F, 'glass', strip[0] + 0.008, strip[1] - 0.008, strip[2] + 0.008, strip[3] - 0.008, 0.18);
-    imWindow(F, strip[0], strip[1], strip[2], strip[3], 0.198, { kind: 1, sill: 0.3, RH: 2.6, RD: 3.0, RW: 2.0 });
+    box('doorDark', strip[0], strip[1], strip[2], strip[3], zl0, zl0 + 0.006, '', flatD);   // fond de l'oculus (verre opale sombre) : suit le vantail
     // filets inox horizontaux incrustés (4 mm), entre l'oculus et le chant
     for (const y of [0.52, 0.94, 1.36, 1.78]) box('metal', strip[1] + 0.07, lx1 - 0.012, y - 0.002, y + 0.002, zl1 - 0.004, zl1 + 0.0008);
     // barre de tirage inox ronde (1,20 m) sur deux entretoises
@@ -482,6 +486,7 @@ export function createBuilding(THREE, M) {
     // rosace de sûreté et cylindre
     { const g = new THREE.CylinderGeometry(0.027, 0.027, 0.009, 24); g.rotateX(Math.PI / 2); g.translate(hx + 0.065, 1.02, zl1 + 0.0045); push('metal', g); }
     { const g = new THREE.CylinderGeometry(0.011, 0.011, 0.005, 16); g.rotateX(Math.PI / 2); g.translate(hx + 0.065, 1.02, zl1 + 0.011); push('frameDark', g); }
+    grp = 'rdc';
     // seuil aluminium
     box('metal', d0 + 0.06, d1 - 0.06, 0, 0.042, Zd(0.22), Zd(0.16));
     // platine d'interphone sur le trumeau : inox brossé, caméra, grille de haut-parleur, bouton et porte-nom
@@ -942,6 +947,7 @@ export function createBuilding(THREE, M) {
   }
 
   for (const L of leaves) { L.group = sub.get(L.name) || null; L.k = 0; }
+  if (hallDoor) { hallDoor.group = sub.get(hallDoor.name) || null; if (hallDoor.group) hallDoor.group.matrixAutoUpdate = false; }
   // intérieurs : pièces modélisées + pièces simulées
   const interiors = createInteriors(THREE, M, { rooms, windows: imWindows });
   group.add(interiors);
@@ -950,6 +956,7 @@ export function createBuilding(THREE, M) {
   group.userData = {
     lounge: LOUNGE,
     leaves: leaves.filter((L) => L.group),
+    hallDoor: hallDoor && hallDoor.group ? hallDoor : null,
     levels: [
       { key: 0, name: 'RDC', y0: 0, y1: 3 },
       { key: 1, name: 'R+1', y0: 3, y1: 6 },

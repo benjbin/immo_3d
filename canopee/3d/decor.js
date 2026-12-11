@@ -735,11 +735,15 @@ export function createDecor(THREE, P, ctx = {}) {
     });
   }
   // branchages secs dans un vase : tiges ramifiées, petites feuilles rondes séchées (eucalyptus / olivier)
-  function branches(x, y0, z, h = 0.6, n = 5) {
+  // lim { x0, x1, z0, z1 } (facultatif) : murs voisins — les tiges sont rabattues en deçà (5 cm de garde pour les feuilles),
+  // sinon un bouquet posé dans un angle traverse la cloison et ressort dans la pièce d'à côté
+  function branches(x, y0, z, h = 0.6, n = 5, lim = null) {
+    const cl = (v, a, b) => Math.max(a == null ? -Infinity : a + 0.05, Math.min(b == null ? Infinity : b - 0.05, v));
     walk(() => {
       for (let i = 0; i < n; i++) {
         const a = R() * 6.28, s = 0.1 + R() * 0.2, top = [x + Math.cos(a) * s, y0 + h * (0.75 + R() * 0.3), z + Math.sin(a) * s];
-        const pts = curvePts([[x, y0 - 0.03, z], [x + Math.cos(a) * s * 0.25, y0 + h * 0.4, z + Math.sin(a) * s * 0.25], top], 10);
+        if (lim) { top[0] = cl(top[0], lim.x0, lim.x1); top[2] = cl(top[2], lim.z0, lim.z1); }
+        const pts = curvePts([[x, y0 - 0.03, z], [lim ? cl(x + Math.cos(a) * s * 0.25, lim.x0, lim.x1) : x + Math.cos(a) * s * 0.25, y0 + h * 0.4, lim ? cl(z + Math.sin(a) * s * 0.25, lim.z0, lim.z1) : z + Math.sin(a) * s * 0.25], top], 10);
         stem('bark', pts, 0.0035, 0.0015, C(0x7a6a55), 3, 10);
         const dc = pick([0xe8e0c4, 0xd9ccb0, 0xc9cfbf]);
         for (let k = 4; k <= 10; k++) { const q = pts[k], [daz, del] = dirOf([q[0] - pts[k - 1][0], q[1] - pts[k - 1][1], q[2] - pts[k - 1][2]]); for (const sd of [-1, 1]) leaf('leafM', 'dried', q, daz + sd * 1.2, del - 0.2 + jit(0.4), { L: 0.03 + R() * 0.012, W: 0.024, fold: 0.15, droop: 0.2, curl: 0.2, twist: jit(0.6), roll: sd * 0.6 }, C(dc, 0.1)); }
@@ -1810,12 +1814,13 @@ export function furnishUpper(THREE, P, D, o = {}) {
     at(3.6, -5.38, 0, () => M3('canopee_sofa', { w: 2.2 }, () => D.sofa(2.2, V.sofa)));
     // table basse : béton ciré et chêne (101, 201), marbre et métal noir (302) ; composition posée dessus
     at(3.6, -4.22, 0, () => {
-      if (lv === 3) M3('coffee_table_round_01', { w: 0.9, d: 0.9, h: 0.36 }, () => D.coffeeTable({ w: 1.1, d: 0.6, decor: false }));
+      if (lv === 3) M3('coffee_table_round_01', { w: 0.78, d: 0.78, h: 0.36 }, () => D.coffeeTable({ w: 1.1, d: 0.6, decor: false }));
       else M3('modern_coffee_table_01', { w: 1.1, h: 0.36, d: 0.56 }, () => D.coffeeTable({ w: 1.1, d: 0.6, decor: false }));
       D.coffeeTable({ w: lv === 3 ? 0.9 : 1.0, d: 0.56, h: 0.36, table: false });
     });
     // fauteuil : chêne et cuir noir (101, 302), fauteuil pivotant en cuir cognac (201)
-    at(lv === 2 ? 3.72 : 4.05, lv === 2 ? -2.72 : -2.3, -2.88, () => lv === 2 ? M3('mid_century_lounge_chair', { h: 0.95 }, () => D.armchair(V.arm)) : M3('modern_arm_chair_01', { h: 0.9 }, () => D.armchair(V.arm)));
+    // (le fauteuil chêne et cuir noir des 101 et 302 a été retiré à la demande : il ne reste que le pivotant du 201)
+    if (lv === 2) at(3.72, -2.72, -2.88, () => M3('mid_century_lounge_chair', { h: 0.95 }, () => D.armchair(V.arm)));
     at(5.2, -5.57, 0, () => D.floorLamp(0, 0));
     const plant = (k, x, z) => at(x, z, 0, () => plantK(k, 0, () => k === 'olive' ? D.oliveTree(0, 0, 1.8, 0xcfc6b8) : k === 'fig' || k === 'pp01' ? D.figTree(0, 0, 1.7, 0xd9cfbf) : D.snakePlant(0, 0, 0.95, 0xe7dfd1)));
     plant(V.plantBay, 5.12, -2.12);
@@ -2042,11 +2047,11 @@ export function furnishUpper(THREE, P, D, o = {}) {
     at(1.86, -16.4, PI / 2, () => M3('canopee_sofa', { w: 2.4 }, () => D.sofa(2.4, V.sofa)));
     // table basse : marbre et métal noir (102), béton et chêne (202), travertin procédural (301)
     at(3.15, -16.4, PI / 2, () => {
-      if (lv === 1) { M3('coffee_table_round_01', { w: 0.95, d: 0.95, h: 0.36 }, () => D.coffeeTable({ w: 1.1, d: 0.6, decor: false })); D.coffeeTable({ w: 0.95, d: 0.56, h: 0.36, table: false }); }
+      if (lv === 1) { M3('coffee_table_round_01', { w: 0.82, d: 0.82, h: 0.36 }, () => D.coffeeTable({ w: 1.1, d: 0.6, decor: false })); D.coffeeTable({ w: 0.95, d: 0.56, h: 0.36, table: false }); }
       else if (lv === 2) { M3('modern_coffee_table_01', { w: 1.1, h: 0.36, d: 0.56 }, () => D.coffeeTable({ w: 1.1, d: 0.6, decor: false })); D.coffeeTable({ w: 1.0, d: 0.56, h: 0.36, table: false }); }
       else D.coffeeTable({ w: 1.1, d: 0.6 });
     });
-    at(3.95, -17.95, -0.55, () => lv === 1 ? M3('mid_century_lounge_chair', { h: 0.95 }, () => D.armchair(V.arm)) : lv === 2 ? M3('modern_arm_chair_01', { h: 0.9 }, () => D.armchair(V.arm)) : M3('canopee_fauteuil', { w: 0.92 }, () => D.armchair(V.arm)));
+    if (lv !== 2) at(3.95, -17.95, -0.55, () => lv === 1 ? M3('mid_century_lounge_chair', { h: 0.95 }, () => D.armchair(V.arm)) : M3('canopee_fauteuil', { w: 0.92 }, () => D.armchair(V.arm)));   // fauteuil chêne et cuir noir (étage 2) retiré
     at(1.74, -14.9, 0, () => D.floorLamp(0, 0));          // lampadaire au bout du canapé (plus en contre-jour devant la fenêtre)
     D.sideTable(1.66, -17.9, {});
     const plant = (k, x, z) => at(x, z, 0, () => plantK(k, k === 'pp01' ? 1.6 : 1.0, () => k === 'olive' ? D.oliveTree(0, 0, 1.85, 0xb9b2a6) : k === 'fig' || k === 'pp01' ? D.figTree(0, 0, 1.75, 0xd9cfbf) : k === 'snake' || k === 'pp02' ? D.snakePlant(0, 0, 1.0, 0x3d3a36) : D.strelitzia(0, 0, 1.75, 0xb8684a)));

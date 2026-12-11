@@ -19,6 +19,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { drawParquet, mulberry32 } from './interiors.js';
 import { createCar } from './cars.js';
+import { hallMaterials, buildHall, HALL_KEYS } from './hall.js';
 import { decorMaterials, createDecor, furnishUpper, loadFurnitureAssets } from './decor.js';
 export const preload = () => loadFurnitureAssets();   // mobilier sculpté : à charger avant createLots
 import { createModels, CATALOG as MODEL_CATALOG, fitSize } from './models.js';
@@ -212,6 +213,10 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
   if (M) { if (M.oakParquet) MAT.parquet = M.oakParquet; if (M.wallPaint) MAT.wall = M.wallPaint; if (M.ceilingPaint) MAT.ceil = M.ceilingPaint; if (M.tileFloor) MAT.tile = M.tileFloor; }
   // mobilier et décoration (decor.js) : matériaux propres, variantes par teinte de sommet
   Object.assign(MAT, decorMaterials(THREE, M, std, { disposables }));
+  // hall d'entrée du rez-de-chaussée (hall.js) : matériaux à lumière propre
+  const HALL = hallMaterials(THREE, MAT, { disposables, leather: M && M.leatherCognac });
+  Object.assign(MAT, HALL.mats);
+  if (HALL.mats.hallConc && HALL.mats.hallConc.map) { MAT.concrete.map = HALL.mats.hallConc.map; MAT.concrete.color.set(0xe6e3dd); MAT.concrete.roughness = 0.8; }   // garages, caves : dalle béton texturée (taches, traces), plus d'aplat uni en vue de dessus
   for (const m of Object.values(MAT)) m.userData.lotsPlan = true;
   // variantes « visite » : mêmes couleurs et textures, éclairage baké (couleurs de sommet), non éclairées
   const WALK = {};
@@ -228,7 +233,9 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     // (sinon le bardage traverse en rayures sombres quand on bouge)
     // décalage constant seulement (facteur de pente à 0) : avec un facteur de pente, la tranche enterrée d'un pan de
     // cloison, vue de biais, passait devant la face du pan voisin et dessinait un trait noir à chaque jonction
-    Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
+    // hall (hall.js) : ses plinthes, cadres et équipements passent devant ses peaux de mur (sinon éclats clairs sur
+    // les plinthes noires et le cadre du miroir quand on marche)
+    Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: HALL_KEYS.includes(k) && !/^hall(Wall|Ceil|Stone|Faience|Gres|Conc|Block|Park1|Park2)$/.test(k) ? -16 : -4 });
     // logements vus de dehors (derrière les vitrages) : même matériau, lumière ramenée à celle d'une pièce vue de la
     // rue (cnpOut.x : part de l'éclairage extérieur ; cnpOutLamp : ambiance propre, lampes le soir). Nul en visite.
     lightPatch(m);
@@ -315,7 +322,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
       for (const sp of spots) {
         if (pendants.some(q => Math.hypot(q.x - sp.x, q.z - sp.z) < q.r + 0.45)) continue;   // la suspension éclaire déjà
         lights.push({ x: sp.x, y: fy + H - 0.2, z: sp.z, I: sp.I, r2: 4.5 });
-        walkOnly(() => { CY('spot', 0.06, 0.06, 0.008, sp.x, H - 0.009, sp.z, 16); CY('skirt', 0.078, 0.078, 0.004, sp.x, H - 0.005, sp.z, 24); });   // collerette blanche
+        walkOnly(() => { CY('spot', 0.06, 0.06, 0.008, sp.x, H - 0.009, sp.z, 40); CY('skirt', 0.078, 0.078, 0.004, sp.x, H - 0.005, sp.z, 24); });   // collerette blanche
       }
       spots.length = 0;
     };
@@ -326,7 +333,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     const withTag = (t, fn) => { const p = tag; tag = t; fn(); tag = p; };
     // tint : multiplicateur de couleur par objet (variantes d'un même matériau dans un seul appel de dessin) ;
     // keepUV : conserve les UV propres de la géométrie (atlas, textures orientées) au lieu des UV « boîte » en mètres
-    let tint = [1, 1, 1];
+    let tint = [1, 1, 1], planToo = false;
     const push = (mk, g, o = {}) => {
       // ombre de contact : remplacée par l'empreinte cuite du meuble qui la demande (at() englobant) ; décalques
       // génériques (modèles, hors meuble) : cellule 0 de l'atlas
@@ -351,6 +358,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
       g.clearGroups();
       const k = tag + '|' + mk;
       (buckets[k] || (buckets[k] = [])).push(g);
+      if (planToo && tag === 'walk') { const kp = 'pdeco|' + mk; (buckets[kp] || (buckets[kp] = [])).push(g.clone()); }   // copie montrée en vue de dessus (mobilier des parties communes)
       // collisions de visite : seules les pièces qui occupent la tranche du corps (10 cm – 1 m au-dessus du sol)
       // comptent, rattachées au meuble le plus intérieur (une chaise, la table, le lit…) ; suspensions, tapis,
       // objets muraux hauts n'entrent pas dans l'emprise
@@ -532,7 +540,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     // cloison / mur intérieur centré sur une ligne, avec portes {a, b, hinge:'a'|'b', side:±1}
     const partition = (axis, c, s0, s1, doors = [], t = PART_T) => {
       run(axis, c - t / 2, c + t / 2, s0, s1, doors.map(d => ({ a: d.a, b: d.b, type: 'void' })));
-      for (const d of doors) { door(axis, c, d); frame(axis, c, t, d); }
+      for (const d of doors) { if (!d.open) door(axis, c, d); frame(axis, c, t, d); }   // open : simple passage encadré, sans vantail
     };
     // vantail ouvert à 90° (plan : coupé à 1,2 m ; visite : 2,04 m) + arc de débattement au sol
     const door = (axis, c, d) => {
@@ -546,7 +554,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
         if (axis === 'x') arc(hs, c, w, dir > 0 ? 0 : Math.PI, side > 0 ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (dir > 0 ? -Math.PI / 2 : Math.PI / 2));
         else arc(c, hs, w, dir > 0 ? Math.PI / 2 : -Math.PI / 2, side > 0 ? (dir > 0 ? -Math.PI / 2 : Math.PI / 2) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2));
       });
-      if (H > 0) walkOnly(() => {
+      if (H > 0 && !d.planOnly) walkOnly(() => {
         const hL = DOOR_H - 0.01, L = leaf(hL, !FIN);
         // vantail ouvert : boîte fine de collision (on ne le traverse plus en visite)
         const xs = L.map(p => p[0]), zs = L.map(p => p[1]), lx0 = Math.min(...xs), lx1 = Math.max(...xs), lz0 = Math.min(...zs), lz1 = Math.max(...zs);
@@ -1000,10 +1008,8 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
         };
         rail(S2b - 0.05, zl, zn, 0.9 + rise, 0.9 + ff / 2);
         rail(S1a + 0.05, zn, zl, 0.9 + ff / 2, 0.9 + ff);
-        // bloc autonome de sortie au-dessus de l'accès de la cage, extincteur en niche
+        // bloc autonome de sortie au-dessus de l'accès de la cage
         B('ceramic', -3.29, -3.27, 2.12, 2.24, -10.95, -10.6); B('lightF', -3.27, -3.265, 2.15, 2.21, -10.92, -10.63);
-        { const g = new THREE.CylinderGeometry(0.075, 0.075, 0.46, 20); g.translate(-1.61, fy + 0.4, -10.93); push('lacquer', g, { tint: [0.62, 0.05, 0.04] });       // extincteur sur console
-          const t = new THREE.CylinderGeometry(0.03, 0.04, 0.06, 12); t.translate(-1.61, fy + 0.66, -10.93); push('black', t); B('black', -1.54, -1.525, 0.3, 0.7, -10.97, -10.89); }
       });
       // collisions : on ne monte pas les volées (balade à niveau), garde-corps sur la trémie
       // escalier praticable (sol de visite : stairFloor) ; au RDC, la volée 2 est pleine jusqu'au sol
@@ -1045,7 +1051,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     const withTintFn = (c, fn) => { const p = setTint(c); fn(); tint = p; };
     // bande de sol + plafond sans pièce (passage ouvert entre deux pièces : épaisseur d'une cloison absente)
     const fill = (x0, x1, z0, z1, mat = 'parquet') => { gridPoly(mat, rect(x0, x1, z0, z1), fy + 0.004); if (H > 0) walkOnly(() => gridPoly('ceil', rect(x0, x1, z0, z1), fy + H, true, GI_STEP)); };
-    return { model, modelList, withTag, untracked, markPendant, emitSpots, fill, cap, flushWalls, key, fy, cy, H, B, RB, CY, SPH, flat, at, F, run, partition, wallRect, lining, room, core, rooms, labels, colliders, lights, buckets, door, frame, planOnly, walkOnly, furniture, push, setTint, withTint: withTintFn, skirts, get tag() { return tag; } };
+    return { model, modelList, withTag, untracked, markPendant, emitSpots, fill, cap, flushWalls, key, fy, cy, H, B, RB, CY, SPH, flat, at, F, run, partition, wallRect, lining, room, core, rooms, labels, colliders, lights, buckets, door, frame, planOnly, walkOnly, planToo(v) { planToo = !!v; }, furniture, push, setTint, withTint: withTintFn, skirts, get tag() { return tag; } };
   }
 
   function rectSegs(x0, x1, z0, z1) { return [{ a: [x0, z0], b: [x1, z0] }, { a: [x1, z0], b: [x1, z1] }, { a: [x1, z1], b: [x0, z1] }, { a: [x0, z1], b: [x0, z0] }]; }
@@ -1218,7 +1224,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     P.wallRect(-S, g1[0] - 0.18, zf0, zf1, false);
     P.wallRect(dr[1] + 1.98, S, zf0, zf1, false);
     P.run('x', 0.15, 0.25, g1[0] - 0.18, dr[1] + 1.98, [{ a: g1[0], b: g1[1], type: 'gdoor' }, { a: g2[0], b: g2[1], type: 'gdoor' }, { a: dr[0], b: dr[1], type: 'door' }], false);
-    P.door('x', 0.15, { a: dr[0] + 0.05, b: dr[1] - 0.05, hinge: 'b', side: -1 });
+    P.door('x', 0.15, { a: dr[0] + 0.05, b: dr[1] - 0.05, hinge: 'b', side: -1, planOnly: true });   // en visite : vantail de la façade (building.js), animé
     // rails des portes sectionnelles (pointillés au sol, comme sur un plan)
     P.planOnly(() => { for (const [a, b] of [g1, g2]) for (const x of [a + 0.12, b - 0.12]) for (let z = 0.0; z > -3.2; z -= 0.3) P.B('rail', x - 0.012, x + 0.012, 0.005, 0.012, z - 0.16, z); });
     P.wallRect(-S, -HW, -1.4, -0.02, false); P.wallRect(HW, S, -1.4, -0.02, false);
@@ -1229,20 +1235,23 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     P.lining('x', 0.15, -1, dr[1], dr[1] + 1.98, []);
     P.lining('x', 0.15, -1, 2.74 + 0.075, dr[0], []);
     P.walkOnly(() => P.B('wall', dr[0], dr[1], 2.35, P.H, 0.138, 0.15));
+    P.walkOnly(() => P.B('dark', 2.78, HW, 0, 0.012, -0.03, 0.18));   // seuil du hall jusqu'à la façade (on voyait le terrain au pied du mur)
     P.lining('z', IN, -1, -11.275, -1.2, []);
     P.walkOnly(() => P.B('wall', IN, HW - 0.012, 0, P.H, -1.212, -1.2));
     P.lining('z', HW, -1, -1.2, -0.02, []);
     P.core();
     P.room('Garages 1 et 2', rect(-IN, -0.73, -7.475, -0.02), 'concrete', null, [-3.2, -5.6]);
     P.room('Garages 3 et 4', rect(-0.65, 2.7, -9.275, -0.02), 'concrete', null, [1.0, -4.8]);
-    P.partition('z', -0.69, -9.4, 0.15, [], 0.08);
-    P.partition('z', 2.74, -9.4, 0.15, [{ a: -8.9, b: -8.1, hinge: 'b', side: 1 }], 0.15);
+    P.partition('z', -0.69, -9.4, 0.15, [{ a: -7.3, b: -6.4, open: true }], 0.08);   // passage entre les garages 1-2 et 3-4
+    P.B('concrete', -0.735, -0.645, 0, 0.004, -7.3, -6.4);                                     // sol dans l'épaisseur de la cloison
+    // gaine technique entre l'ascenseur et les garages 3 et 4 : volume fermé, plein en vue de dessus (on y voyait le terrain)
+    P.planOnly(() => { const gx0 = -1.4 + WALL_T / 2 - 0.004, gx1 = -0.726, gz0 = -9.4 + WALL_T / 2 - 0.004, gz1 = -7.471; P.B('wall', gx0, gx1, 0, CUT, gz0, gz1, 'py ny'); P.flat('cut', [[gx0, gz0], [gx1, gz0], [gx1, gz1], [gx0, gz1]], P.cy + 0.003); });
+    P.partition('z', 2.74, -9.4, 0.15, [{ a: -8.9, b: -8.1, hinge: 'b', side: 1, planOnly: true }], 0.15);   // en visite : passage libre vers les garages (le vantail ouvert barrait le hall)
     // voitures (cars.js) : groupes éclairés séparés, ajoutés au plan après assemblage ; repli : volumes simplifiés
     const CARS = [
-      { x: -4.42, z: -3.6, ry: 0.1, model: 'berline', color: 0x3a3e43, seed: 11, rim: 5, rimFinish: 'alu', caliper: 'grey', steer: 0 },
-      { x: -2.05, z: -3.5, ry: -0.04, model: 'suv', color: 0xe9e7e1, seed: 12, rim: 10, rimFinish: 'graphite', caliper: 'grey', panoroof: true, steer: 0.12 },
-      { x: 1.0, z: -2.4, ry: 0, model: 'berline', color: 0x14203a, seed: 13, rim: 10, rimFinish: 'alu', caliper: 'blue', steer: 0 },
-      { x: 1.0, z: -7.05, ry: 0, model: 'citadine', color: 0x0c0d0f, seed: 14, rim: 5, rimFinish: 'alu', caliper: 'grey', blackRoof: false, steer: -0.1 },
+      { x: -4.38, z: -3.3, ry: 0.06, glb: 'mini', model: 'citadine', color: 0x1d3f8a, seed: 11, rimFinish: 'alu', caliper: 'grey' },
+      { x: -2.1, z: -3.6, ry: -0.02, glb: 'range', model: 'suv', color: 0x9a9c96, seed: 12, rimFinish: 'graphite', caliper: 'grey' },
+      { x: 1.0, z: -3.3, ry: 0, glb: 'audi', model: 'berline', color: 0x1b1d21, seed: 13, rimFinish: 'alu', caliper: 'red' },
     ];
     let cars = null;
     try { cars = CARS.map((c) => { const g = createCar(THREE, c); g.position.set(c.x, P.fy, c.z); g.rotation.y = c.ry; return g; }); } catch (e) { console.warn('[lots] cars.js indisponible, voitures simplifiées', e); }
@@ -1254,19 +1263,24 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     }
     P.room("Hall d'entrée", [[2.78, -0.02], [HW, -0.02], [HW, -1.2], [IN, -1.2], [IN, -11.275], [-1.4 + WALL_T / 2, -11.275], [-1.4 + WALL_T / 2, -9.525], [2.78, -9.525]], 'tile', null, [4.2, -4.5]);
     P.run('x', -9.4 - WALL_T / 2, -9.4 + WALL_T / 2, -1.4, 2.78, []);
-    P.at(IN - 0.2, -3.0, -Math.PI / 2, () => { P.B('wood', -0.9, 0.9, 0.9, 1.15, -0.15, 0.15); P.B('dark', -0.9, 0.9, 0.0, 0.9, -0.15, 0.15); });
-    F.plant(IN - 0.4, -0.5, 1.2);
+    // hall d'entrée aménagé (hall.js) : pierre, tasseaux de chêne, boîtes aux lettres, miroir, banc, gorge lumineuse
+    const hall = buildHall(THREE, P, { xW: 2.815, xE: IN - 0.012, xNiche: HW - 0.024, zS: -0.02, zDoor: 0.138, doorH: 2.35, zNiche: -1.2, zN: -11.275, zBranch: -9.525, xBranch: -1.4 + WALL_T / 2,
+      park: [{ x0: -IN, x1: -0.73, z0: -7.475, z1: -0.02 }, { x0: -0.65, x1: 2.7, z0: -9.275, z1: -0.02 }],
+      door: [dr[0], dr[1]], garage: [-8.9, -8.1], north: [[-0.9, 0.0], [1.2, 2.1]],
+      bins: { x0: 0.68, x1: IN, z0: -15.375, z1: -11.525, door: [1.2, 2.1] },
+      bikes: { x0: -IN, x1: 0.6, z0: -15.375, z1: -11.525, door: [-0.9, 0.0], cave: [-3.0, -2.1], caveH: DOOR_H, win: [[-12.575, -11.625], [-15.675, -14.725]], winY: [0.97, 2.0] },
+      caves: { x0: -IN, x1: IN, z0: -19 + T, zp: -16.55, z1: -15.525, n: 6, t: PART_T, door: [-3.0, -2.1], doorH: DOOR_H, winN: [[-4.975, -4.025], [-1.975, -1.025], [1.025, 1.975], [4.025, 4.975]], winW: [[-18.075, -17.125], [-15.675, -14.725]], winY: [0.97, 2.0] }, gpass: { x: -0.69, t: 0.08, a: -7.3, b: -6.4 }, gdoor: { x: 2.74, t: 0.15, a: -8.9, b: -8.1 }, lamps: HALL.lamps });
+    P.at(hall.plant[0], hall.plant[1], 0.6, () => P.model('potted_plant_01', { fit: { h: 1.5 } }, () => F.plant(0, 0, 1.3)));   // visible aussi en vue de dessus
     P.run('x', -11.4 - WALL_T / 2, -11.4 + WALL_T / 2, -IN, IN, [{ a: -0.9, b: 0.0, type: 'void' }, { a: 1.2, b: 2.1, type: 'void' }]);
-    P.door('x', -11.4 - WALL_T / 2, { a: -0.9, b: 0.0, hinge: 'a', side: -1 });
-    P.door('x', -11.4 - WALL_T / 2, { a: 1.2, b: 2.1, hinge: 'b', side: -1 });
+    P.door('x', -11.4 - WALL_T / 2, { a: -0.9, b: 0.0, hinge: 'b', side: -1, planOnly: true });   // en visite : vantail modélisé dans hall.js
+    P.door('x', -11.4 - WALL_T / 2, { a: 1.2, b: 2.1, hinge: 'a', side: -1, planOnly: true });   // en visite : vantail modélisé dans hall.js
     P.room('Local vélos et poussettes', rect(-IN, 0.6, -15.4, -11.525), 'concrete', null, [-2.6, -13.4]);
-    P.room('Local technique', rect(0.68, IN, -15.4, -11.525), 'concrete', null, [3.2, -13.4]);
+    P.room('Local poubelles', rect(0.68, IN, -15.4, -11.525), 'concrete', null, [3.2, -13.4]);
     P.partition('z', 0.64, -15.45, -11.525, []);
-    P.partition('x', -15.45, -IN, IN, [{ a: -3.0, b: -2.1, hinge: 'a', side: -1 }], 0.15);
+    P.partition('x', -15.45, -IN, IN, [{ a: -3.0, b: -2.1, hinge: 'a', side: -1, planOnly: true }], 0.15);   // en visite : porte modélisée dans hall.js
     P.room('Caves', rect(-IN, IN, -19 + T, -15.525), 'concrete', null, [0, -16.0]);
-    P.partition('x', -16.55, -IN, IN, Array.from({ length: 6 }, (_, i) => { const x = -IN + (2 * IN) * (i + 0.5) / 6; return { a: x - 0.4, b: x + 0.4, hinge: 'a', side: -1 }; }));
+    P.partition('x', -16.55, -IN, IN, Array.from({ length: 6 }, (_, i) => { const x = -IN + (2 * IN) * (i + 0.5) / 6; return { a: x - 0.4, b: x + 0.4, hinge: 'a', side: -1, planOnly: true }; }));   // en visite : portes métalliques modélisées dans hall.js
     for (let i = 1; i < 6; i++) P.partition('z', -IN + (2 * IN) * i / 6, -19 + T, -16.55, []);
-    P.at(-2.6, -13.5, 0, () => F.bikes(7, 5.2));
     const res = finish(P);
     if (cars) { const cg = new THREE.Group(); cg.name = 'plan:0:voitures'; cg.add(...cars); res.group.add(cg); }
     return res;
@@ -1372,7 +1386,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
   }
   // petits objets : pas d'ombre portée (économise les passes d'ombre des projecteurs de baie)
   // zellige : carrelage plaqué aux murs et tablier de baignoire, ombre portée inutile (elle noircissait le fond de la cuve)
-  const NO_CAST = new Set(['zellige', 'jute', 'ceil', 'parquet', 'tile', 'concrete', 'brass', 'steel', 'bulb', 'shade', 'paper', 'glassBlack', 'mirror', 'art', 'skirt', 'black', 'bark', 'stoneware', 'ceramic', 'spot', 'travertine']);
+  const NO_CAST = new Set([...HALL_KEYS, 'zellige', 'jute', 'ceil', 'parquet', 'tile', 'concrete', 'brass', 'steel', 'bulb', 'shade', 'paper', 'glassBlack', 'mirror', 'art', 'skirt', 'black', 'bark', 'stoneware', 'ceramic', 'spot', 'travertine']);
   function finish(P) {
     P.flushWalls();
     P.emitSpots();
@@ -1396,10 +1410,10 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
       geo.deleteAttribute('tint');
       geo.computeBoundingSphere();
       const walkM = walkMat(base);
-      const mesh = new THREE.Mesh(geo, tag === 'walk' ? walkM : mat);
+      const mesh = new THREE.Mesh(geo, tag === 'walk' || tag === 'pdeco' ? walkM : mat);
       mesh.name = `lots:${P.key}:${tag}:${mk}`;
       // visite : les intérieurs reçoivent le soleil des baies ; meubles et cloisons portent ombre
-      const lit = tag !== 'plan' && !mat.isMeshBasicMaterial && !mat.transparent;
+      const lit = tag !== 'plan' && tag !== 'pdeco' && !mat.isMeshBasicMaterial && !mat.transparent;
       mesh.castShadow = lit && !NO_CAST.has(base); mesh.receiveShadow = lit;
       if (base === 'mirror') { // repère pour viewer.js (reflets) : centre, normale, demi-taille
         geo.computeBoundingBox(); const bb = geo.boundingBox, nrm = geo.attributes.normal;
@@ -1407,7 +1421,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
         mesh.userData.mirrorCenter = bb.getCenter(new THREE.Vector3()).toArray(); mesh.userData.mirrorNormal = [nrm.getX(0), nrm.getY(0), nrm.getZ(0)]; mesh.userData.mirrorSize = bb.getSize(new THREE.Vector3()).toArray();
       }
       if (['glass', 'arc', 'cut', 'sill', 'rail', 'screen', 'spot', 'contact', 'sheer', 'glassClear', 'mirror'].includes(base)) mesh.userData.noAO = true;
-      if (tag === 'plan') gPlan.add(mesh); else if (tag === 'walk') gWalk.add(mesh); else { (tag === 'px' ? gProxy : root).add(mesh); common.push({ mesh, plan: mat, walk: walkM }); }
+      if (tag === 'plan' || tag === 'pdeco') gPlan.add(mesh); else if (tag === 'walk') gWalk.add(mesh); else { (tag === 'px' ? gProxy : root).add(mesh); common.push({ mesh, plan: mat, walk: walkM }); }
     }
     const lg = new THREE.Group(); lg.name = 'labels:' + P.key;
     for (const L of P.labels) {
@@ -1603,6 +1617,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
       if (ext) sig += k;
     }
     OUT.k.value.w = viewMode === 'plan' ? 1 : 0;
+    HALL.planGain.value = viewMode === 'plan' ? 3.4 : 1;   // vue de dessus : locaux du rez-de-chaussée à la clarté des sols voisins (éclairés par le ciel)
     outSig = sig;
     labels.visible = labelsOn;
     applyBand();
@@ -1871,7 +1886,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
   return {
     group, floors, pickables, labels,
     setFloor, setMode, setHover, setSelected, setFilter, setViewMode,
-    stageOutside, setOutside, setCutLimit, applyGI, applyLM, applyLV, patchLight: lightPatch, outdoor: OUT, get outside() { return outTop; },
+    hall: HALL.uniform, hallPlan: HALL.planGain, stageOutside, setOutside, setCutLimit, applyGI, applyLM, applyLV, patchLight: lightPatch, outdoor: OUT, get outside() { return outTop; },
     models: MODELS, commonRooms, stairFloor, stairLevel, inCage, get stair() { return STAIR; },
     lot, colliders, floorY, walkFloorAt, walkCeilingY, roomLabels, liftStop, collisionBoxes, update, dispose,
     setLabelsVisible(v) { labelsOn = !!v; labels.visible = labelsOn; },

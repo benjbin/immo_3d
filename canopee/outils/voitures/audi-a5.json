@@ -1,0 +1,4 @@
+{"prefix":"_2021_Audi_A5_Sportback_S-Line_","L":4.757,"small":0.0,"ratioDefault":1.0,"noTex":true,
+ "drop":["BrakeRotors1_0","BrakeRotors1_1"],
+ "ratio":{"Interior":0.25,"Rims2":0.4,"BlackChrome":0.5,"Rims1":0.4,"ChromeTrims":0.6,"DRLs":0.5,"DarkRed":0.3,"UnderCarrier":0.3,"Calipers":0.2,"Tires":0.6,"HeadLightsGlass":0.5,"BrakeLightsGlass":0.5,"lambert1":0.5,"Reflectors":0.3,"RedMain":0.5,"Black1":0.5,"BrakeRotors1":0.4,"BrakeRotors2":0.4,"BlueAmbientLED":0.3,"Red1":0.5},
+ "map":{"Ibis_White":"paint","Windows":"glass","material":"plate","Tires":"rubber","DarkRed":"tail","RedMain":"tailLed","Reflectors":"tailLed","Red1":"tailLed"}}

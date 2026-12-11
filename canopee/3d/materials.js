@@ -1509,9 +1509,9 @@ function interiorMaterials(THREE, M, { tex, pbrSet, pbrOf, pbrFromData, std, ani
   // ---- Peinture murale mate (texture neutre partagée : la couleur vient de .color) ----
   {
     const set = pbrOf('mat:wallPaint', 1.5);
-    const paint = (name, c, kind = 'wall', p = {}) => mark(std(set, { name, color: new THREE.Color(c), normalScale: V2(0.35), envMapIntensity: 0.6, ...p }), kind);
+    const paint = (name, c, kind = 'wall', p = {}) => mark(std(set, { name, color: new THREE.Color(c), normalScale: V2(0.05), envMapIntensity: 0.6, ...p }), kind);   // peinture lisse : grain à peine perceptible (0,35 faisait un crépi)
     M.wallPaint = paint('wallPaint', '#ece9e3');           // blanc chaud (murs)
-    M.ceilingPaint = paint('ceilingPaint', '#f3f2ee', 'ceiling', { normalScale: V2(0.2) });
+    M.ceilingPaint = paint('ceilingPaint', '#f3f2ee', 'ceiling', { normalScale: V2(0.03) });
     // peau d'orange du rouleau (visible en lumière rasante, à 1 m d'un mur) : période 15 cm
     {
       const S2 = 256, a = fbm(S2, S2, { px: 20, oct: 3, seed: 414 }), b = fbm(S2, S2, { px: 64, oct: 2, seed: 415 });
@@ -1519,12 +1519,12 @@ function interiorMaterials(THREE, M, { tex, pbrSet, pbrOf, pbrFromData, std, ani
       for (let i = 0; i < S2 * S2; i++) { h[i] = 0.45 * a[i] + 0.55 * b[i]; v[i] = 0.5 + 0.5 * (a[i] - 0.5) + 0.5 * (b[i] - 0.5); }   // grain fin du rouleau (2–3 mm) sur ondulation douce
       PAINT_DETAIL = detailTexture(THREE, S2, h, v, 1.6, aniso);
     }
-    patchDetail(M.wallPaint, PAINT_DETAIL, { rep: [10, 10], n: 0.14, albedo: 0.028, rough: 0.07, key: 'paint' });
-    patchDetail(M.ceilingPaint, PAINT_DETAIL, { rep: [10, 10], n: 0.09, albedo: 0.02, rough: 0.05, key: 'paint' });
+    patchDetail(M.wallPaint, PAINT_DETAIL, { rep: [10, 10], n: 0.02, albedo: 0.006, rough: 0.03, key: 'paint' });
+    patchDetail(M.ceilingPaint, PAINT_DETAIL, { rep: [10, 10], n: 0.015, albedo: 0.005, rough: 0.03, key: 'paint' });
     M.wallPaintGreige = paint('wallPaintGreige', '#d6cec2');
     M.wallPaintSage = paint('wallPaintSage', '#b3b8a3');
     M.wallPaintClay = paint('wallPaintClay', '#c9a58c');
-    for (const m of [M.wallPaintGreige, M.wallPaintSage, M.wallPaintClay]) patchDetail(m, PAINT_DETAIL, { rep: [10, 10], n: 0.14, albedo: 0.028, rough: 0.07, key: 'paint' });
+    for (const m of [M.wallPaintGreige, M.wallPaintSage, M.wallPaintClay]) patchDetail(m, PAINT_DETAIL, { rep: [10, 10], n: 0.02, albedo: 0.006, rough: 0.03, key: 'paint' });
     M.skirting = mark(std({}, { name: 'skirting', color: new THREE.Color('#f0eee9'), roughness: 0.42, envMapIntensity: 0.7 }), 'wall');
   }
 
