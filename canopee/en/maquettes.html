@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Demo 3D models: a residence and a tower to walk through | Walklot</title>
+<meta name="description" content="Walklot&#x27;s demo 3D models: explore a residence from the street to the roof terrace, and a tower in its neighbourhood.">
+<!-- seo : bloc écrit par outils/seo/construire.py, ne pas modifier à la main -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Walklot">
+<meta property="og:title" content="Demo 3D models: a residence and a tower to walk through | Walklot">
+<meta property="og:description" content="Walklot&#x27;s demo 3D models: explore a residence from the street to the roof terrace, and a tower in its neighbourhood.">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="48x48" href="../favicon-48.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<!-- /seo -->
+<meta name="theme-color" content="#071633">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240' role='img' aria-label='Walklot'%3E%3Crect width='240' height='240' rx='52' fill='%23071633'/%3E%3Cpath d='M96 196H44V44h152v152h-46' fill='none' stroke='%23f3f6fc' stroke-width='20' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M196 112h-30' fill='none' stroke='%237fa6ff' stroke-width='16' stroke-linecap='round'/%3E%3Cpath d='M123 226V128' fill='none' stroke='%23145cff' stroke-width='18' stroke-linecap='round'/%3E%3Ccircle cx='123' cy='108' r='21' fill='%23145cff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* identité Neokrome (voir index.html) */
+  --night:#071633; --nuit:#0b214a; --nuit-2:#102b5e;
+  --elec:#145cff; --elec-l:#7fa6ff;
+  --serif:Montserrat,system-ui,sans-serif;
+  --sans:Jost,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --pad:clamp(20px,5vw,72px);
+  --gutter:max(var(--pad), calc(50% - 700px + var(--pad)));
+  --ease:cubic-bezier(.2,.7,.1,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--night)}
+body{min-height:100vh;display:flex;flex-direction:column;overflow-x:clip;background:var(--night);color:#fff;font-family:var(--sans);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%}
+a{color:inherit}
+p{text-wrap:pretty}
+::selection{background:var(--elec);color:#fff}
+:focus-visible{outline:2px solid var(--elec-l);outline-offset:3px}
+.wrap{padding-inline:var(--gutter)}
+
+/* halo électrique en haut de page */
+body::before{content:"";position:fixed;left:50%;top:-40vw;width:130vw;height:80vw;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(20,92,255,.28),rgba(20,92,255,0));z-index:-1;pointer-events:none}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:14px 26px;border-radius:999px;font:600 14px/1 var(--serif);letter-spacing:.01em;text-decoration:none;transition:background .3s,color .3s,border-color .3s,box-shadow .4s}
+.btn svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.btn-elec{background:var(--elec);color:#fff}
+.btn-elec:hover{box-shadow:0 12px 44px rgba(20,92,255,.6);background:#2a6bff}
+.btn-light{background:#fff;color:var(--nuit)}
+.btn-ghost{border:1px solid rgba(255,255,255,.35);color:#fff}
+.btn-ghost:hover{background:#fff;color:var(--nuit);border-color:#fff}
+
+/* en-tête */
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:22px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none}
+.logo img{width:30px;height:34px;object-fit:contain}
+.logo b{font:800 22px/1 var(--serif);letter-spacing:-.02em}
+.logo span{font:500 9.5px/1 var(--serif);letter-spacing:.3em;text-transform:uppercase;opacity:.75;margin-top:3px}
+.hdr-a{display:flex;align-items:center;gap:10px}
+.back{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;font:600 13px/1 var(--serif);text-decoration:none;color:rgba(255,255,255,.8);transition:color .25s}
+.back:hover{color:#fff}
+.back svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hdr .btn{min-height:44px;padding:10px 20px;font-size:13px}
+
+/* intro */
+.intro{padding-block:clamp(56px,8vw,120px) clamp(36px,5vw,64px)}
+.eyebrow{display:flex;align-items:center;gap:12px;font:600 11px/1.2 var(--serif);letter-spacing:.26em;text-transform:uppercase;color:var(--elec-l)}
+.eyebrow::before{content:"";width:28px;height:1px;background:currentColor}
+h1{font:800 clamp(46px,7.2vw,112px)/.92 var(--serif);letter-spacing:-.035em;margin-top:22px}
+h1 em{font-style:normal;background:linear-gradient(180deg,#fff 10%,var(--elec-l) 55%,var(--elec) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{margin-top:26px;max-width:52ch;font-size:clamp(17px,1.3vw,19px);font-weight:300;color:rgba(255,255,255,.82)}
+
+/* liste des maquettes : pour en ajouter une, dupliquer un bloc <article class="card"> */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:clamp(20px,2.4vw,32px);padding-bottom:clamp(80px,10vw,150px)}
+.card{position:relative;display:flex;flex-direction:column;border-radius:28px;overflow:hidden;background:rgba(11,33,74,.7);border:1px solid rgba(127,166,255,.16);box-shadow:0 40px 100px rgba(0,0,0,.35);transition:border-color .4s,transform .6s var(--ease)}
+.card:hover{border-color:rgba(127,166,255,.4)}
+.card-img{position:relative;aspect-ratio:16/9;overflow:hidden;background:var(--nuit-2)}
+.card-img img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
+.card:hover .card-img img{transform:scale(1.04)}
+.tag{position:absolute;left:18px;top:18px;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(7,22,51,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:600 10.5px/1 var(--serif);letter-spacing:.16em;text-transform:uppercase}
+.tag::before{content:"";width:7px;height:7px;border-radius:50%;background:#5fd394;box-shadow:0 0 0 4px rgba(95,211,148,.2)}
+.card-b{display:flex;flex-direction:column;gap:16px;padding:clamp(24px,2.6vw,40px);flex:1}
+.card-n{font:600 11px/1 var(--serif);letter-spacing:.22em;text-transform:uppercase;color:var(--elec-l)}
+.card h2{font:800 clamp(28px,2.6vw,40px)/1 var(--serif);letter-spacing:-.025em}
+.card p{color:rgba(255,255,255,.78);max-width:48ch}
+.facts{display:flex;flex-wrap:wrap;gap:8px;list-style:none}
+.facts li{padding:7px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.16);font-size:13.5px;color:rgba(255,255,255,.85)}
+.card-a{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:auto;padding-top:8px}
+.hint{font-size:13px;color:rgba(255,255,255,.55)}
+/* zone cliquable étendue à toute la carte */
+.card .btn-elec::after{content:"";position:absolute;inset:0;border-radius:inherit}
+
+/* une seule maquette : carte en vedette, image et texte côte à côte */
+@media (min-width:980px){
+  .grid:has(> .card:only-child){grid-template-columns:1fr}
+  .card:only-child{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+  .card:only-child .card-img{aspect-ratio:auto;min-height:440px}
+  .card:only-child .card-b{justify-content:center}
+  .card:only-child .card-a{margin-top:12px}
+}
+
+.foot{margin-top:auto;padding-block:26px;border-top:1px solid rgba(255,255,255,.1);display:flex;justify-content:space-between;gap:10px 28px;flex-wrap:wrap;font-size:12.5px;color:rgba(255,255,255,.6)}
+
+@media (max-width:640px){
+  .hdr .btn{display:none}
+  .card-a .btn{width:100%}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important}
+}
+.lang-sw{font:600 12px/1 var(--serif,inherit);letter-spacing:.08em;text-decoration:none;color:inherit;padding:9px 11px;border-radius:999px;box-shadow:inset 0 0 0 1px currentColor;opacity:.75;transition:opacity .2s}
+.lang-sw:hover{opacity:1}
+.menu .lang-sw{align-self:flex-start;margin-top:14px;font-size:14px}
+</style>
+</head>
+<body>
+
+<header class="hdr wrap">
+  <a class="logo" href="index.html" aria-label="Walklot, back to the site"><img src="../logo/walklot-blanc.svg" alt="" width="34" height="34"><b>Walklot</b></a>
+  <div class="hdr-a">
+    <a class="lang-sw" href="../maquettes.html" hreflang="fr" lang="fr" aria-label="Version française">FR</a>
+    <a class="back" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back to the site</a>
+    <a class="btn btn-light" href="index.html#contact">Request a demo</a>
+  </div>
+</header>
+
+<main>
+  <section class="intro wrap">
+    <p class="eyebrow">Our work · demo models</p>
+    <h1>Our <em>3D models</em> — live demos</h1>
+    <p class="lead">This is what we build for a new development. Step in and walk: from the street to the roof, floor by floor, home by home.</p>
+  </section>
+
+  <section class="grid wrap" aria-label="Available models">
+    <article class="card">
+      <div class="card-img">
+        <img src="../img/hd/3d-poster-1280.webp" srcset="../img/hd/3d-poster-1280.webp 1280w, ../img/hd/3d-poster-2200.webp 2200w" sizes="(max-width:900px) 100vw, 50vw" fetchpriority="high" alt="Aerial view of the Canopée 3D model: façade, planted balconies and roof-terrace garden" width="2400" height="1350">
+        <span class="tag">Real time</span>
+      </div>
+      <div class="card-b">
+        <span class="card-n">Model 01</span>
+        <h2>Canopée, the residence</h2>
+        <p>The whole building in its neighbourhood. Walk around it from the street, enter each floor and visit the furnished homes up to the roof terrace.</p>
+        <ul class="facts">
+          <li>6 homes</li>
+          <li>2- and 3-bedroom</li>
+          <li>Roof-terrace garden</li>
+        </ul>
+        <div class="card-a">
+          <a class="btn btn-elec" href="../3d/?lang=en">Visit the residence in 3D <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <span class="hint">Computer, tablet or mobile</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card-img">
+        <img src="../img/tour-poster.jpg" loading="lazy" decoding="async" alt="3D model of the Canopée tower in Toulouse, at Matabiau between the station and the Canal du Midi" width="1440" height="810">
+        <span class="tag">Real time</span>
+      </div>
+      <div class="card-b">
+        <span class="card-n">Model 02</span>
+        <h2>Canopée, the tower</h2>
+        <p>A 150 m glass tower in its real location in Toulouse, between Matabiau station and the Canal du Midi, in the middle of the real neighbourhood. Orbit around it and follow the planted cleft up to the terraces at the top, at any time of day.</p>
+        <ul class="facts">
+          <li>150 m</li>
+          <li>40 floors</li>
+          <li>Real Matabiau district</li>
+        </ul>
+        <div class="card-a">
+          <a class="btn btn-elec" href="../3d/tour/">Visit the tower in 3D <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <span class="hint">Computer, tablet or mobile</span>
+        </div>
+      </div>
+    </article>
+  </section>
+</main>
+
+<footer class="foot wrap">
+  <span>Non-contractual mood visuals</span>
+  <span>3D model and website: Walklot</span>
+</footer>
+
+<script src="../i18n.js?v=6"></script>
+</body>
+</html>

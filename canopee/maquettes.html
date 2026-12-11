@@ -3,8 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Nos maquettes 3D — Walklot</title>
+<title>Maquettes 3D de démonstration : résidence et tour à visiter | Walklot</title>
 <meta name="description" content="Les maquettes 3D de démonstration de Walklot : parcourez une résidence de la rue au toit-terrasse, et une tour dans son quartier.">
+<!-- seo : bloc écrit par outils/seo/construire.py, ne pas modifier à la main -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Walklot">
+<meta property="og:title" content="Maquettes 3D de démonstration : résidence et tour à visiter | Walklot">
+<meta property="og:description" content="Les maquettes 3D de démonstration de Walklot : parcourez une résidence de la rue au toit-terrasse, et une tour dans son quartier.">
+<meta property="og:locale" content="fr_FR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- /seo -->
 <meta name="theme-color" content="#071633">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240' role='img' aria-label='Walklot'%3E%3Crect width='240' height='240' rx='52' fill='%23071633'/%3E%3Cpath d='M96 196H44V44h152v152h-46' fill='none' stroke='%23f3f6fc' stroke-width='20' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M196 112h-30' fill='none' stroke='%237fa6ff' stroke-width='16' stroke-linecap='round'/%3E%3Cpath d='M123 226V128' fill='none' stroke='%23145cff' stroke-width='18' stroke-linecap='round'/%3E%3Ccircle cx='123' cy='108' r='21' fill='%23145cff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -100,13 +110,17 @@ h1 em{font-style:normal;background:linear-gradient(180deg,#fff 10%,var(--elec-l)
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important}
 }
+.lang-sw{font:600 12px/1 var(--serif,inherit);letter-spacing:.08em;text-decoration:none;color:inherit;padding:9px 11px;border-radius:999px;box-shadow:inset 0 0 0 1px currentColor;opacity:.75;transition:opacity .2s}
+.lang-sw:hover{opacity:1}
+.menu .lang-sw{align-self:flex-start;margin-top:14px;font-size:14px}
 </style>
 </head>
 <body>
 
 <header class="hdr wrap">
-  <a class="logo" href="index.html" aria-label="Walklot, retour au site"><img src="logo/walklot-blanc.svg" alt="" width="34" height="34"><b>Walklot</b><span>Maquettes 3D</span></a>
+  <a class="logo" href="index.html" aria-label="Walklot, retour au site"><img src="logo/walklot-blanc.svg" alt="" width="34" height="34"><b>Walklot</b></a>
   <div class="hdr-a">
+    <a class="lang-sw" href="en/maquettes.html" hreflang="en" lang="en" aria-label="English version">EN</a>
     <a class="back" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Retour au site</a>
     <a class="btn btn-light" href="index.html#contact">Demander une démo</a>
   </div>
@@ -115,14 +129,14 @@ h1 em{font-style:normal;background:linear-gradient(180deg,#fff 10%,var(--elec-l)
 <main>
   <section class="intro wrap">
     <p class="eyebrow">Nos réalisations · maquettes de démonstration</p>
-    <h1>Nos <em>maquettes</em></h1>
+    <h1>Nos <em>maquettes 3D</em> de démonstration</h1>
     <p class="lead">Voici ce que nous construisons pour un programme neuf. Entrez et marchez : de la rue jusqu'au toit, étage par étage, logement par logement.</p>
   </section>
 
   <section class="grid wrap" aria-label="Maquettes disponibles">
     <article class="card">
       <div class="card-img">
-        <img src="img/3d-poster.jpg?v=2" alt="Vue aérienne de la maquette 3D de Canopée : façade, balcons plantés et toit-terrasse jardin" width="2400" height="1350">
+        <img src="img/hd/3d-poster-1280.webp" srcset="img/hd/3d-poster-1280.webp 1280w, img/hd/3d-poster-2200.webp 2200w" sizes="(max-width:900px) 100vw, 50vw" fetchpriority="high" alt="Vue aérienne de la maquette 3D de Canopée : façade, balcons plantés et toit-terrasse jardin" width="2400" height="1350">
         <span class="tag">Temps réel</span>
       </div>
       <div class="card-b">
@@ -135,7 +149,7 @@ h1 em{font-style:normal;background:linear-gradient(180deg,#fff 10%,var(--elec-l)
           <li>Toit-terrasse jardin</li>
         </ul>
         <div class="card-a">
-          <a class="btn btn-elec" href="3d/index.html">Entrer dans la maquette <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn btn-elec" href="3d/">Visiter la résidence en 3D <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
           <span class="hint">Ordinateur, tablette ou mobile</span>
         </div>
       </div>
@@ -143,7 +157,7 @@ h1 em{font-style:normal;background:linear-gradient(180deg,#fff 10%,var(--elec-l)
 
     <article class="card">
       <div class="card-img">
-        <img src="img/tour-poster.jpg" alt="Maquette 3D de la tour Canopée à Toulouse, à Matabiau entre la gare et le canal du Midi" width="1440" height="810">
+        <img src="img/tour-poster.jpg" loading="lazy" decoding="async" alt="Maquette 3D de la tour Canopée à Toulouse, à Matabiau entre la gare et le canal du Midi" width="1440" height="810">
         <span class="tag">Temps réel</span>
       </div>
       <div class="card-b">
@@ -156,7 +170,7 @@ h1 em{font-style:normal;background:linear-gradient(180deg,#fff 10%,var(--elec-l)
           <li>Quartier Matabiau réel</li>
         </ul>
         <div class="card-a">
-          <a class="btn btn-elec" href="3d/tour/index.html">Entrer dans la maquette <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn btn-elec" href="3d/tour/">Visiter la tour en 3D <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
           <span class="hint">Ordinateur, tablette ou mobile</span>
         </div>
       </div>
@@ -169,5 +183,6 @@ h1 em{font-style:normal;background:linear-gradient(180deg,#fff 10%,var(--elec-l)
   <span>Maquette 3D et site : Walklot</span>
 </footer>
 
+<script src="i18n.js?v=6"></script>
 </body>
 </html>

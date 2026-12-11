@@ -14,3 +14,8 @@ canopee/outils/
 canopee/photos/
 **/__pycache__
 **/_test-*.html
+# images de travail (comparaisons avant/après, essais) posées à la racine du site : pas en ligne
+canopee/*.jpg
+canopee/*.png
+!canopee/apple-touch-icon.png
+!canopee/favicon-48.png
