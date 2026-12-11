@@ -73,8 +73,24 @@ function offsetOrtho(P, d) {
   }
   return out;
 }
+// désindexation limitée aux attributs que push() conserve (position, normale, UV, ombre propre) : mêmes valeurs que
+// toNonIndexed(), sans convertir les attributs qui seront supprimés juste après
+function unindex(THREE, g) {
+  const A = g.attributes, idx = g.index.array, n = idx.length;
+  for (const k in A) if (A[k].isInterleavedBufferAttribute) return g.toNonIndexed();
+  const out = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'uv', 'shade']) {
+    const a = A[k]; if (!a) continue;
+    const sz = a.itemSize, src = a.array, dst = new src.constructor(n * sz);
+    if (sz === 3) for (let i = 0, j = 0; i < n; i++, j += 3) { const o = idx[i] * 3; dst[j] = src[o]; dst[j + 1] = src[o + 1]; dst[j + 2] = src[o + 2]; }
+    else if (sz === 2) for (let i = 0, j = 0; i < n; i++, j += 2) { const o = idx[i] * 2; dst[j] = src[o]; dst[j + 1] = src[o + 1]; }
+    else for (let i = 0; i < n; i++) for (let c = 0; c < sz; c++) dst[i * sz + c] = src[idx[i] * sz + c];
+    out.setAttribute(k, new THREE.BufferAttribute(dst, sz, a.normalized));
+  }
+  return out;
+}
 const segDist = (x, z, s) => {
-  const [ax, az] = s.a, [bx, bz] = s.b, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+  const ax = s.a[0], az = s.a[1], dx = s.b[0] - ax, dz = s.b[1] - az, L2 = dx * dx + dz * dz || 1;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
   return Math.hypot(x - ax - t * dx, z - az - t * dz);
 };
@@ -343,7 +359,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
       }
       const keepUV = o.keepUV || (g.userData && g.userData.keepUV);
       const tn = o.tint || g.userData.tint || tint;
-      if (g.index) g = g.toNonIndexed();
+      if (g.index) g = unindex(THREE, g);
       if (xf) g.applyMatrix4(xf);
       // 'shade' (facultatif) : ombre propre par sommet (creux entre coussins, plis), multipliée à la teinte
       const shade = g.attributes.shade ? g.attributes.shade.array : null;
@@ -1353,9 +1369,10 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     });
     if (!rooms.length) return;
     const pos = g.attributes.position, nor = g.attributes.normal, n = pos.count, had = g.attributes.tint, tint = had ? had.array : new Float32Array(n * 3).fill(1);
+    const pa = pos.array, na = nor.array, direct = !pos.isInterleavedBufferAttribute && !nor.isInterleavedBufferAttribute && !pos.normalized && !nor.normalized;
     for (let i = 0; i < n; i++) {
-      const nx = nor.getX(i), nz = nor.getZ(i); if (Math.abs(nor.getY(i)) > 0.7) continue;
-      const x = pos.getX(i) + nx * 0.07, z = pos.getZ(i) + nz * 0.07;
+      const o = i * 3, nx = direct ? na[o] : nor.getX(i), nz = direct ? na[o + 2] : nor.getZ(i); if (Math.abs(direct ? na[o + 1] : nor.getY(i)) > 0.7) continue;
+      const x = (direct ? pa[o] : pos.getX(i)) + nx * 0.07, z = (direct ? pa[o + 2] : pos.getZ(i)) + nz * 0.07;
       for (const r of rooms) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && inPolyXZ(x, z, r.poly)) { tint[i * 3] *= r.t[0]; tint[i * 3 + 1] *= r.t[1]; tint[i * 3 + 2] *= r.t[2]; break; }
     }
     if (!had) g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
@@ -1365,8 +1382,10 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     const pos = g.attributes.position, nor = g.attributes.normal, col = new Float32Array(pos.count * 3), occU = new Uint8Array(pos.count), H = P.H || 2.6;
     const tn = g.attributes.tint ? g.attributes.tint.array : new Float32Array(pos.count * 3).fill(1);
     const grid = segGrid(P.colliders);
+    const pa = pos.array, na = nor.array, direct = !pos.isInterleavedBufferAttribute && !nor.isInterleavedBufferAttribute && !pos.normalized && !nor.normalized;
     for (let i = 0; i < pos.count; i++) {
-      _p.fromBufferAttribute(pos, i); _n.fromBufferAttribute(nor, i);
+      if (direct) { const o = i * 3; _p.x = pa[o]; _p.y = pa[o + 1]; _p.z = pa[o + 2]; _n.y = na[o + 1]; }
+      else { _p.fromBufferAttribute(pos, i); _n.fromBufferAttribute(nor, i); }
       const y = _p.y - P.fy;
       let occ = (1 - 0.32 * Math.exp(-Math.max(0, y) / 0.25)) * (1 - 0.22 * Math.exp(-Math.max(0, H - y) / 0.3));
       // cage d'escalier (ouverte sur plusieurs niveaux) et tout ce qui dépasse la tranche de l'étage : pas d'occlusion

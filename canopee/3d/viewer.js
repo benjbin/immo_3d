@@ -697,6 +697,7 @@ async function start() {
   progress(1, 'Prêt');
   state.ready = true;
   ui.loader.classList.add('done');
+  import('./cars.js').then((m) => m.releaseModels && m.releaseModels()).catch(() => {});   // voitures : téléchargées après l'affichage
   ui.loader.setAttribute('aria-busy', 'false');
   setTimeout(() => ui.loader.remove(), 1400);
   goToView(state.view, { duration: PARAMS.intro && !REDUCED_MOTION ? 2.6 : 0 });

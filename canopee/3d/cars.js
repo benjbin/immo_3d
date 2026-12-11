@@ -830,6 +830,10 @@ function vcMat(m) {                   // même matériau, modulé par l'occlusio
 }
 // maillages compressés (Draco) : décodeur pris sur le même CDN que three, hors du fil principal
 let LOADER_P = null;
+// Les modèles (4,5 Mo) ne sont téléchargés qu'une fois la maquette affichée : ils ne disputent plus la bande passante
+// aux modules et aux meubles attendus par l'écran de chargement. Sécurité : 12 s au plus tard.
+let release; const HOLD = new Promise((r) => { release = r; }); setTimeout(() => release(), 12000);
+export const releaseModels = () => release();
 function glbLoader() {
   if (!LOADER_P) LOADER_P = Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js')]).then(([g, d]) => {
     const draco = new d.DRACOLoader().setDecoderPath(new URL('../libs/draco/gltf/', import.meta.resolve('three/addons/loaders/DRACOLoader.js')).href);
@@ -851,7 +855,7 @@ function glbCar(THREE, opts, r, pick) {
   group.userData = { car: true, model: name, plate, dims: { L: C.L, W: C.W, H: C.H } };
   const pick2 = (mk) => mk === 'paint' ? paintMat(opts.color ?? 0x3a3e43, opts) : mk === 'plate' ? plateMat(plate)
     : mk === 'rim' ? MATS.get('rim_' + (opts.rimFinish ?? 'alu')) : mk === 'caliper' ? MATS.get('caliper_' + (opts.caliper ?? 'grey')) : MATS.get(mk) ?? MATS.get('plastic');
-  if (!GLB_P.has(name)) GLB_P.set(name, glbLoader().then((ld) => ld.loadAsync(new URL(`./assets/models/voitures/${name}.glb?v=14`, import.meta.url).href)));
+  if (!GLB_P.has(name)) GLB_P.set(name, HOLD.then(glbLoader).then((ld) => ld.loadAsync(new URL(`./assets/models/voitures/${name}.glb?v=14`, import.meta.url).href)));
   GLB_P.get(name).then((gltf) => {
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
