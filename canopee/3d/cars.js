@@ -851,12 +851,13 @@ function glbCar(THREE, opts, r, pick) {
   const plate = `${pick([...PLATE_L])}${pick([...PLATE_L])}-${String(100 + Math.floor(r() * 899))}-${pick([...PLATE_L])}${pick([...PLATE_L])}`;
   const group = new THREE.Group(); group.name = 'voiture:' + name;
   const sg = new THREE.PlaneGeometry(C.W + 0.6, C.L + 0.7); sg.rotateX(-Math.PI / 2); sg.translate(0, 0.012, 0);
-  const sh = new THREE.Mesh(sg, shadowMat(name, C)); sh.name = `voiture:${name}:shadow`; sh.renderOrder = -1; sh.raycast = () => {}; sh.userData.noAO = true; group.add(sh);
+  const sh = new THREE.Mesh(sg, shadowMat(name, C)); sh.name = `voiture:${name}:shadow`; sh.renderOrder = -1; sh.raycast = () => {}; sh.userData.noAO = true; sh.visible = false; group.add(sh);   // ombre au sol : affichée avec la voiture, une fois le modèle chargé
   group.userData = { car: true, model: name, plate, dims: { L: C.L, W: C.W, H: C.H } };
   const pick2 = (mk) => mk === 'paint' ? paintMat(opts.color ?? 0x3a3e43, opts) : mk === 'plate' ? plateMat(plate)
     : mk === 'rim' ? MATS.get('rim_' + (opts.rimFinish ?? 'alu')) : mk === 'caliper' ? MATS.get('caliper_' + (opts.caliper ?? 'grey')) : MATS.get(mk) ?? MATS.get('plastic');
   if (!GLB_P.has(name)) GLB_P.set(name, HOLD.then(glbLoader).then((ld) => ld.loadAsync(new URL(`./assets/models/voitures/${name}.glb?v=14`, import.meta.url).href)));
   GLB_P.get(name).then((gltf) => {
+    sh.visible = true;
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return;

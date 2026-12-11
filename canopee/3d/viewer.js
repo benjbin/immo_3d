@@ -536,6 +536,39 @@ start().catch((e) => {
   fail('La maquette n’a pas pu démarrer. <a href="../index.html">Revenir au site</a>.');
 });
 
+// Aperçu anticipé : dès que le bâtiment et le jardin existent, on rend une image de la résidence (même chaîne de
+// rendu, même pose de départ que l'intro) et on la pose en fond de l'écran de chargement. La construction des
+// logements, qui bloque ~2,5 s, se fait ensuite derrière cette image ; à la fin, l'écran de chargement se fond
+// vers la scène vivante, cadrée à l'identique. Tout échec ici est sans conséquence : on garde l'écran d'origine.
+async function peekExterior() {
+  if (URLP.get('apercu') === '0' || !MAQ.lots) return;   // sans logements à construire (la tour), l'aperçu n'apporte rien
+  try {
+    buildPost();
+    envRT = pmrem.fromScene(skyEnvScene, 0, 1, 3000);
+    scene.environment = envRT.texture;
+    const f0 = framing(VIEWS[state.view]);
+    if (PARAMS.intro && !REDUCED_MOTION) {
+      const sph = new THREE.Spherical().setFromVector3(f0.pos.clone().sub(f0.tgt));
+      sph.radius *= 1.55; sph.theta -= 0.9; sph.phi = Math.max(0.5, sph.phi - 0.35);
+      camera.position.copy(f0.tgt).add(new THREE.Vector3().setFromSpherical(sph));
+    } else camera.position.copy(f0.pos);
+    camera.fov = f0.fov; camera.zoom = f0.zoom || 1; camera.updateProjectionMatrix();
+    camera.lookAt(f0.tgt); camera.updateMatrixWorld();
+    await Promise.all([compileForComposer(scene), compileForComposer(skyScene, camera, skyScene), compileForComposer(skyEnvScene, camera, skyEnvScene)]);
+    applyHour(state.hour, true);
+    render();
+    const url = ui.canvas.toDataURL('image/jpeg', 0.9);   // même tâche que le rendu : le tampon de dessin est encore valide
+    if (!url || url.length < 20000) return;
+    const st = document.createElement('style');
+    st.textContent = '.loader.peek{place-items:end center}.loader.peek .in{margin-bottom:max(28px,6vh);padding:14px 18px 12px;border-radius:16px;background:rgba(8,18,40,.74);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);width:min(300px,80vw);box-shadow:0 10px 40px rgba(0,0,0,.35)}.loader.peek .eyebrow,.loader.peek h2,.loader.peek h1{display:none}';
+    document.head.appendChild(st);
+    const img = new Image(); img.src = url;
+    try { await img.decode(); } catch (e) { /* affichée dès que possible */ }
+    ui.loader.style.background = `#0b1730 url(${url}) center / 100% 100% no-repeat`;
+    ui.loader.classList.add('peek');
+    await nextFrame(); await nextFrame();   // l'image est à l'écran avant le calcul bloquant
+  } catch (e) { console.warn('[viewer] aperçu anticipé indisponible', e); }
+}
 async function start() {
   // textures procédurales calculées en parallèle (workers) pendant l'initialisation du rendu
   const texPool = startTexturePool();
@@ -617,6 +650,7 @@ async function start() {
   // circulation sur la rue (cars.js) : trois voitures, deux sens
   if (MAQ.lots && (bud.site || 'residence') === 'residence' && URLP.get('trafic') !== '0') { const cm = await tryImport('./cars.js'); if (cm && cm.createTraffic) { try { traffic = cm.createTraffic(THREE); scene.add(traffic.group); } catch (e) { console.warn('[viewer] circulation indisponible', e); } } }
 
+  await peekExterior();   // la résidence est visible pendant que les logements se construisent
   progress(0.68, 'Logements et navigation…');
   await nextFrame();
   await texPool.ready('deco:');
@@ -627,13 +661,13 @@ async function start() {
   // setupNeighbourWindows();   // désactivé : sans façades voisines modélisées, les baies flottent au-dessus des arbres
   setupClipping();
   setupLevelDimming();
-  buildPost();
+  if (!composer) buildPost();
   setupControls();
   await setupNavigation();
   setupInteriorLighting();
   // environnement provisoire (même format que le définitif) puis compilation parallèle de la scène et des ciels :
   // la sonde de reflets des vitrages (applyHour) rend jardin et rue avec des programmes déjà prêts
-  envRT = pmrem.fromScene(skyEnvScene, 0, 1, 3000);
+  if (!envRT) envRT = pmrem.fromScene(skyEnvScene, 0, 1, 3000);
   scene.environment = envRT.texture;
   await Promise.all([compileForComposer(scene), compileForComposer(skyScene, camera, skyScene), compileForComposer(skyEnvScene, camera, skyEnvScene)]);
   applyHour(state.hour, true);
