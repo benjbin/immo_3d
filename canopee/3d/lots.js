@@ -1266,6 +1266,7 @@ export function createLots(THREE, M, buildingUserData = {}, lotsData = {}) {
     // hall d'entrée aménagé (hall.js) : pierre, tasseaux de chêne, boîtes aux lettres, miroir, banc, gorge lumineuse
     const hall = buildHall(THREE, P, { xW: 2.815, xE: IN - 0.012, xNiche: HW - 0.024, zS: -0.02, zDoor: 0.138, doorH: 2.35, zNiche: -1.2, zN: -11.275, zBranch: -9.525, xBranch: -1.4 + WALL_T / 2,
       park: [{ x0: -IN, x1: -0.73, z0: -7.475, z1: -0.02 }, { x0: -0.65, x1: 2.7, z0: -9.275, z1: -0.02 }],
+      gaine: { x0: -1.4, x1: -0.73, z: -7.47 },
       door: [dr[0], dr[1]], garage: [-8.9, -8.1], north: [[-0.9, 0.0], [1.2, 2.1]],
       bins: { x0: 0.68, x1: IN, z0: -15.375, z1: -11.525, door: [1.2, 2.1] },
       bikes: { x0: -IN, x1: 0.6, z0: -15.375, z1: -11.525, door: [-0.9, 0.0], cave: [-3.0, -2.1], caveH: DOOR_H, win: [[-12.575, -11.625], [-15.675, -14.725]], winY: [0.97, 2.0] },

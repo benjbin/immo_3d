@@ -2090,7 +2090,10 @@ function loop(now) {
 const NEAR_OUT = 0.2, NEAR_IN = 0.05;
 function updateNearPlane() {
   const st = nav && nav.getState ? nav.getState() : null;
-  let want = st && st.mode === 'walk' && st.indoor ? NEAR_IN : NEAR_OUT;
+  // dans l'immeuble, rez-de-chaussée compris (garages, hall, caves) : plan proche court, sinon un mur longé de biais
+  // était découpé et laissait voir la pièce voisine (distance de collision 0,22 m, plan proche 0,2 m)
+  const p = camera.position, inB = st && st.mode === 'walk' && bounds && p.y < 14 && p.x > bounds.minX - 0.5 && p.x < bounds.maxX + 0.5 && p.z > bounds.minZ - 0.5 && p.z < (bounds.socleMaxZ ?? bounds.maxZ) + 0.5;
+  let want = st && st.mode === 'walk' && (st.indoor || inB) ? NEAR_IN : NEAR_OUT;
   // grande maquette (ville autour) : en hauteur, plan proche reculé avec l'altitude pour garder la précision au loin
   if (MAQ.nearScale && !(st && st.mode === 'walk')) want = Math.round(THREE.MathUtils.clamp(camera.position.y * MAQ.nearScale, NEAR_OUT, 2) * 20) / 20;
   if (camera.near !== want) { camera.near = want; camera.updateProjectionMatrix(); }

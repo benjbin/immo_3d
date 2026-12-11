@@ -1281,7 +1281,11 @@ export function buildHall(THREE, P, o) {
       o.park.forEach((r, i) => pane('hallPark' + (i + 1), [r.x0, 0.006, r.z1], [r.x1 - r.x0, 0, 0], [0, 0, r.z0 - r.z1], [0, 1, 0], [1, 1, 1], [], 0.16, [0, 1, 0, 1]));
       if (o.gpass) { const r = o.park[0], g = o.gpass, wR = r.x1 - r.x0, dR = r.z1 - r.z0;   // seuil du passage entre les deux garages : même résine
         pane('hallPark1', [r.x1, 0.006, g.b], [o.park[1].x0 - r.x1, 0, 0], [0, 0, g.a - g.b], [0, 1, 0], [1, 1, 1], [], 0.16, [1 - 0.08 / wR, 1, (r.z1 - g.b) / dR, (r.z1 - g.a) / dR]); }
-      P.planToo(false); }
+      P.planToo(false);
+      // seuil sous les portes de garage : on voyait le terrain entre la résine et la porte
+      pane('hallConc', [o.park[0].x0, 0.005, 0.18], [o.park[1].x1 - o.park[0].x0, 0, 0], [0, 0, -0.21], [0, 1, 0], [0.62, 0.63, 0.65]); }
+    // gaine technique au fond du garage 1-2 : fermée en visite (le recoin était ouvert, sans sol, on y voyait l'herbe)
+    if (o.gaine) { const g = o.gaine; pane('hallWall', [g.x0, 0, g.z], [g.x1 - g.x0, 0, 0], [0, H, 0], [0, 0, 1], g.tint || [0.8, 0.82, 0.84]); }
   });
   return { plant: [xN - 0.27, -0.62] };
 }
