@@ -503,7 +503,7 @@ export function buildHall(THREE, P, o) {
     for (const [a, c] of big) occl.push([a + 0.08, c - 0.08, bz[0], bz[1], 0.5, 0.2]);
     for (const q of small) occl.push([q.x - 0.26, q.x + 0.26, q.z - 0.3, q.z + 0.3, 0.5, 0.16]);
     occl.push([da - 0.04, da + 0.06, z1 - 0.95, z1, 0.3, 0.1]);
-    occl.push([x0 + 0.1, x0 + 0.34, z1 - 1.53, z1 - 1.29, 0.5, 0.09], [x0 + 0.27, x0 + 0.37, z1 - 2.9, z1 - 2.55, 0.4, 0.07], [x1 - 0.36, x1 - 0.02, z1 - 1.7, z1 - 0.85, 0.35, 0.12]);
+    occl.push([x0 + 0.1, x0 + 0.34, z1 - 1.53, z1 - 1.29, 0.5, 0.09], [x0 + 0.27, x0 + 0.37, z1 - 2.9, z1 - 2.55, 0.4, 0.07]);
     // -------- sol, plafond, murs : faïence jusqu'à 1,60 m, peinture lessivable au-dessus
     P.planToo(true);   // visible aussi en vue de dessus
     pane('hallGres', [x0, 0.006, z1], [x1 - x0, 0, 0], [0, 0, z0 - z1], [0, 1, 0], W, [], 0.16);
@@ -649,7 +649,7 @@ export function buildHall(THREE, P, o) {
     for (const q of small) bin2(q);
     // -------- cartons pliés posés contre le mur est, carton qui dépasse du bac jaune, balai contre le mur ouest
     { const CARD = [0.5, 0.36, 0.2], lean = (w, h, th, x, z, a, yaw) => { const g = new THREE.BoxGeometry(th, h, w, 1, 4, 1); g.translate(0, h / 2, 0); g.rotateZ(a); g.rotateY(yaw); place('hallPlastic', g.toNonIndexed(), { x, z }, CARD.map((v) => v * (0.9 + 0.2 * Math.abs(Math.sin(x * 9 + z * 7))))); };
-      lean(0.78, 1.02, 0.014, x1 - 0.33, z1 - 1.25, 0.27, 0); lean(0.6, 0.84, 0.012, x1 - 0.29, z1 - 1.18, 0.3, 0.06); lean(0.5, 0.62, 0.012, x1 - 0.25, z1 - 1.42, 0.33, -0.05);
+      // (cartons pliés contre le mur retirés : de simples plaques beiges, peu crédibles de près)
       occl.push([x1 - 0.36, x1 - 0.02, z1 - 1.7, z1 - 0.85, 0.35, 0.12]);
       // ---- mur ouest : robinet de puisage en laiton sur tube cuivre, tuyau lové sur son support, seau, balai-brosse appuyé
       const tz = z1 - 1.75, wx = x0 + e, CU = [1.15, 0.6, 0.36], HOSE = [0.1, 0.27, 0.1];
@@ -663,7 +663,7 @@ export function buildHall(THREE, P, o) {
       cyl('hallBrass', 0.006, 0.03, wx + 0.05, 0.69, tz, W, 8); cyl('hallRed', 0.024, 0.009, wx + 0.05, 0.708, tz, [0.8, 0.8, 0.8], 8);   // tête et volant
       // tuyau : du nez du robinet, une boucle au sol, puis remonte au support
       const hz = tz - 0.62, hy = 1.12;
-      tube([[wx + 0.105, 0.587, tz], [wx + 0.105, 0.45, tz - 0.005], [wx + 0.1, 0.18, tz - 0.08], [wx + 0.08, 0.02, tz - 0.26], [wx + 0.06, 0.03, tz - 0.42], [wx + 0.05, 0.4, tz - 0.5], [wx + 0.045, 0.8, tz - 0.5], [wx + 0.05, hy - 0.1, hz + 0.15]], 0.0095, 'hallPlastic', HOSE, 60);
+      tube([[wx + 0.105, 0.587, tz], [wx + 0.105, 0.45, tz - 0.005], [wx + 0.11, 0.2, tz - 0.05], [wx + 0.15, 0.05, tz - 0.14], [wx + 0.19, 0.013, tz - 0.24], [wx + 0.2, 0.013, tz - 0.34], [wx + 0.16, 0.013, tz - 0.43], [wx + 0.1, 0.06, tz - 0.48], [wx + 0.06, 0.4, tz - 0.5], [wx + 0.045, 0.8, tz - 0.5], [wx + 0.05, hy - 0.1, hz + 0.15]], 0.0095, 'hallPlastic', HOSE, 60);
       for (let k = 0; k < 6; k++) { const R = 0.165 + 0.012 * Math.sin(k * 2.3), g = new THREE.TorusGeometry(R, 0.0095, 8, 40); g.rotateY(Math.PI / 2); g.rotateX(0.05 * Math.sin(k * 1.7)); g.rotateZ(0.04 * Math.cos(k * 3.1)); g.translate(wx + 0.03 + k * 0.0185, fy + hy + 0.175 - R, hz + 0.008 * Math.sin(k * 4.4)); put('hallPlastic', g, HOSE.map((v) => v * (0.9 + 0.2 * Math.abs(Math.sin(k * 5.1))))); }
       tube([[wx + 0.125, hy - 0.01, hz - 0.1], [wx + 0.13, hy - 0.16, hz - 0.11], [wx + 0.125, hy - 0.4, hz - 0.085], [wx + 0.12, hy - 0.5, hz - 0.08]], 0.0095, 'hallPlastic', HOSE, 20);
       cyl('hallBrass', 0.012, 0.07, wx + 0.12, hy - 0.535, hz - 0.08, W, 10);                                                    // lance
