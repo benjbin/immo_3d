@@ -70,8 +70,20 @@ export function hallMaterials(THREE, MAT, opt = {}) {
     g.fillStyle = '#1c1d1f'; g.font = '700 12px Helvetica, Arial, sans-serif'; for (const [t, x] of [['A', 104], ['B', 152]]) { g.strokeStyle = '#1c1d1f'; g.lineWidth = 1.5; g.strokeRect(x - 12, 84, 24, 16); g.fillText(t, x, 97); }
     g.fillStyle = '#6d6f73'; for (let l = 0; l < 3; l++) g.fillRect(70, 105 + l * 5, 116 - l * 22, 1.6);
     g.restore(); }
-  g.save(); g.translate(768, 256); g.fillStyle = '#1f8a4c'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#fff';
-  g.font = '700 56px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.fillText('SORTIE', 128, 150); g.restore();
+  // plaque du bloc de sortie de secours : pictogramme normalisé (personnage qui court, flèche, porte), blanc sur vert.
+  // Dessinée en 512 × 256 puis écrasée dans sa cellule 256 × 256 (la plaque réelle fait 36 × 18 cm).
+  { g.save(); g.translate(768, 256); g.beginPath(); g.rect(0, 0, 256, 256); g.clip(); g.scale(0.5, 1);
+    const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#12a155'); gr.addColorStop(1, '#0a7f41'); g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
+    g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.lineWidth = 5; g.strokeRect(14, 14, 484, 228);
+    g.beginPath(); g.arc(176, 62, 19, 0, 7); g.fill();                                                    // tête
+    g.lineWidth = 24; const ln = (...p) => { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
+    ln(170, 98, 146, 150);                                                                                // buste penché
+    g.lineWidth = 17; ln(170, 104, 212, 120); ln(166, 104, 128, 102, 110, 128);                           // bras
+    g.lineWidth = 20; ln(146, 150, 192, 172, 184, 218); ln(146, 150, 112, 184, 72, 190);                  // jambes
+    g.lineWidth = 22; ln(252, 128, 326, 128); g.beginPath(); g.moveTo(322, 92); g.lineTo(378, 128); g.lineTo(322, 164); g.closePath(); g.fill();   // flèche
+    g.lineWidth = 12; g.lineJoin = 'miter'; g.strokeRect(410, 46, 62, 166); g.beginPath(); g.arc(424, 132, 5, 0, 7); g.fill();                     // porte
+    g.restore(); }
   // tableau d'affichage : feuilles punaisées
   g.save(); g.translate(0, 512); g.fillStyle = '#8a7558'; g.fillRect(0, 0, 512, 512);
   for (let k = 0; k < 9000; k++) { g.fillStyle = `rgba(${40 + Math.random() * 60},${30 + Math.random() * 40},10,${0.10 * Math.random()})`; g.fillRect(Math.random() * 512, Math.random() * 512, 3, 3); }
@@ -475,9 +487,18 @@ export function buildHall(THREE, P, o) {
     P.planToo(false);
     P.furniture.push({ kind: 'meuble', min: [xW, fy, bz0], max: [bx1, fy + 0.5, bz1] });
     // ---------------------------------------------------------------- côté porte : bouton de sortie, bac de la plante
-    box('hallSteel', door[1] + 0.2, door[1] + 0.29, 1.05, 1.19, zS - e - 0.012, zS - e, [1.7, 1.7, 1.7], 1);
-    cyl('hallRed', 0.022, 0.01, door[1] + 0.245, 1.12, zS - e - 0.016, [0.25, 1.9, 0.6], 18, 'z');
-    pane('hallSign', [door[1] + 0.38, 2.2, zS - e - 0.008], [-0.36, 0, 0], [0, 0.18, 0], [0, 0, -1], WHITE, [], 1, cellUV(3, 2, 1, 2));
+    // bouton-poussoir de sortie : boîtier plastique blanc en saillie, collerette inox, poussoir vert bombé
+    { const bx0 = door[1] + 0.2, bx1 = bx0 + 0.086, by = 1.12, zf = zS - e - 0.03, cx = (bx0 + bx1) / 2, IV = [0.9, 0.9, 0.88];
+      box('hallPlastic', bx0, bx1, by - 0.043, by + 0.043, zf, zS - e, IV, 1);
+      box('hallPlastic', bx0 + 0.004, bx1 - 0.004, by - 0.039, by + 0.039, zf - 0.003, zf, IV, 1);          // couvercle, léger retrait sur le pourtour
+      cyl('hallInox', 0.027, 0.004, cx, by, zf - 0.005, [1, 1, 1], 28, 'z');
+      cyl('hallPlastic', 0.021, 0.01, cx, by, zf - 0.011, [0.07, 0.5, 0.2], 28, 'z');
+      cyl('hallPlastic', 0.017, 0.004, cx, by, zf - 0.017, [0.09, 0.58, 0.24], 28, 'z'); }
+    // bloc de sortie de secours : caisson blanc en saillie, plaque verte au pictogramme, voyant de veille
+    { const sx1 = door[1] + 0.52, sx0 = sx1 - 0.39, sy0 = 2.14, sy1 = 2.35, zf = zS - e - 0.048;
+      box('hallPlastic', sx0, sx1, sy0, sy1, zf, zS - e, [0.93, 0.94, 0.94], 1);
+      pane('hallSign', [sx1 - 0.015, sy0 + 0.015, zf - 0.001], [-0.36, 0, 0], [0, 0.18, 0], [0, 0, -1], [1.25, 1.25, 1.25], [], 1, cellUV(3, 2, 1, 2));
+      cyl('hallPlastic', 0.004, 0.003, sx0 + 0.02, sy0 - 0.001 + 0.012, zf - 0.001, [0.1, 1.6, 0.4], 10, 'z'); }
     P.furniture.push({ kind: 'meuble', min: [xN - 0.52, fy, -0.88], max: [xN - 0.02, fy + 0.6, -0.36] });
   });
   if (o.bins) P.walkOnly(() => {

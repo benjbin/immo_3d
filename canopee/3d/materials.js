@@ -1226,6 +1226,13 @@ export function createMaterials(THREE, renderer) {
   // les cadres affleurent parfois le mur qui les porte : on les fait gagner pour éviter le scintillement
   Object.assign(M.frameDark, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   M.metal = new THREE.MeshStandardMaterial({ name: 'metal', color: 0x7d8084, metalness: 0.9, roughness: 0.32 });
+  // face intérieure de la porte du hall : le hall est éclairé par ses propres matières (hall.js), pas par la scène ;
+  // ces matières émettent donc leur teinte pour rester lisibles porte fermée
+  const own = (name, color, k, o = {}) => new THREE.MeshStandardMaterial({ name, color, emissive: color, emissiveIntensity: k, roughness: 0.5, metalness: 0.1, ...o });
+  M.doorIn = own('doorIn', 0x3c4147, 0.85);
+  M.doorIn2 = own('doorIn2', 0x494f56, 0.85);
+  M.doorInMetal = own('doorInMetal', 0x9b9ea2, 0.7, { roughness: 0.35, metalness: 0.5 });
+  M.doorInGlass = own('doorInGlass', 0xc4d3dd, 0.95, { roughness: 0.25, metalness: 0 });
 
   lap('Menuiseries,');
   // --- Vitrages ---------------------------------------------------------------------------

@@ -468,7 +468,25 @@ export function createBuilding(THREE, M) {
     // le vantail forme son propre groupe (« porteHall ») : il pivote vers le hall à l'approche du promeneur (viewer.js)
     grp = 'porteHall';
     hallDoor = { name: grp, hinge: [lx0, zl0], c: [(d0 + d1) / 2, 0.4], span: [d0, d1] };
-    box('frameDark', lx0, lx1, ly0, ly1, Zd(0.22), Zd(0.2));                                       // contre-face sombre du vantail (côté hall), derrière le jeu
+    // Face intérieure du vantail (côté hall). Le hall n'est presque pas éclairé par la scène : ces matières portent leur
+    // propre lumière (doorIn…), sinon la porte se lit comme un aplat noir. Laque gris anthracite, montants et traverses
+    // en léger relief, oculus vitré, plinthe inox, bâton de tirage, bouton de verrou, ferme-porte et paumelles.
+    { const zi = Zd(0.22), zb = Zd(0.2), st = 0.085, [s0, s1, s2, s3] = strip;
+      box('doorIn', lx0, s0, ly0, ly1, zi, zb); box('doorIn', s1, lx1, ly0, ly1, zi, zb);                // panneau, de part et d'autre de l'oculus
+      box('doorIn', s0, s1, ly0, s2, zi, zb); box('doorIn', s0, s1, s3, ly1, zi, zb);
+      box('doorIn2', lx0, lx0 + st, ly0, ly1, zi - 0.004, zi); box('doorIn2', lx1 - st, lx1, ly0, ly1, zi - 0.004, zi);   // montants
+      box('doorIn2', lx0 + st, lx1 - st, ly1 - st, ly1, zi - 0.004, zi);                                  // traverse haute
+      box('doorInMetal', lx0 + 0.02, lx1 - 0.02, ly0 + 0.015, ly0 + 0.27, zi - 0.006, zi);                // plinthe inox
+      for (const [a, b, c, d2] of [[s0, s0 + 0.008, s2, s3], [s1 - 0.008, s1, s2, s3], [s0, s1, s2, s2 + 0.008], [s0, s1, s3 - 0.008, s3]]) box('doorInMetal', a, b, c, d2, zi - 0.005, zb);   // cadre de l'oculus
+      box('doorInGlass', s0 + 0.008, s1 - 0.008, s2 + 0.008, s3 - 0.008, zi + 0.002, zb);                 // vitrage dépoli, éclairé par le jour
+      const hx2 = lx1 - 0.13;                                                                             // bâton de tirage (60 cm) sur deux entretoises
+      { const g = new THREE.CylinderGeometry(0.014, 0.014, 0.6, 20); g.translate(hx2, 1.12, zi - 0.058); push('doorInMetal', g); }
+      for (const y of [0.9, 1.34]) { const g = new THREE.CylinderGeometry(0.008, 0.008, 0.058, 14); g.rotateX(Math.PI / 2); g.translate(hx2, y, zi - 0.029); push('doorInMetal', g); }
+      { const g = new THREE.CylinderGeometry(0.026, 0.026, 0.008, 24); g.rotateX(Math.PI / 2); g.translate(hx2 + 0.065, 1.02, zi - 0.004); push('doorInMetal', g); }   // rosace
+      box('doorInMetal', hx2 + 0.059, hx2 + 0.071, 1.0, 1.04, zi - 0.03, zi - 0.008);                     // bouton de verrou
+      box('doorInMetal', lx0 + 0.05, lx0 + 0.3, ly1 - 0.075, ly1 - 0.015, zi - 0.05, zi - 0.004);         // corps du ferme-porte
+      box('doorIn2', lx0 + 0.3, lx0 + 0.31, ly1 - 0.065, ly1 - 0.025, zi - 0.045, zi - 0.004);
+      for (const y of [0.25, 1.17, 2.08]) { const g = new THREE.CylinderGeometry(0.011, 0.011, 0.11, 14); g.translate(lx0 - 0.004, y, zi - 0.006); push('doorInMetal', g); } }   // paumelles
     cbox('doorDark', lx0, strip[0], ly0, ly1, zl0, zl1, 0.005, flatD);
     cbox('doorDark', strip[1], lx1, ly0, ly1, zl0, zl1, 0.005, flatD);
     box('doorDark', strip[0], strip[1], ly0, strip[2], zl0, zl1 - 0.001, '', flatD);
@@ -487,6 +505,9 @@ export function createBuilding(THREE, M) {
     { const g = new THREE.CylinderGeometry(0.027, 0.027, 0.009, 24); g.rotateX(Math.PI / 2); g.translate(hx + 0.065, 1.02, zl1 + 0.0045); push('metal', g); }
     { const g = new THREE.CylinderGeometry(0.011, 0.011, 0.005, 16); g.rotateX(Math.PI / 2); g.translate(hx + 0.065, 1.02, zl1 + 0.011); push('frameDark', g); }
     grp = 'rdc';
+    { const zi = Zd(0.22);   // dormant côté hall (même laque que le vantail) et glissière du ferme-porte sous la traverse
+      box('doorIn2', d0, d0 + 0.06, 0, HG, zi - 0.003, zi); box('doorIn2', d1 - 0.06, d1, 0, HG, zi - 0.003, zi); box('doorIn2', d0 + 0.06, d1 - 0.06, HG - 0.06, HG, zi - 0.003, zi);
+      box('doorInMetal', lx0 + 0.04, lx0 + 0.5, HG - 0.05, HG - 0.025, zi - 0.03, zi - 0.003); }
     // seuil aluminium
     box('metal', d0 + 0.06, d1 - 0.06, 0, 0.042, Zd(0.22), Zd(0.16));
     // platine d'interphone sur le trumeau : inox brossé, caméra, grille de haut-parleur, bouton et porte-nom

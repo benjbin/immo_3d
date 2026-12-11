@@ -170,7 +170,7 @@ const AUTO_TOP = DPR >= 2 ? 'native' : 'high';   // plus haut niveau de la quali
 
 /* Clés de matériaux du contrat (pour compléter un M partiel) */
 const MATERIAL_KEYS = ['renderWhite', 'cladding', 'slabWhite', 'glass', 'glassRail', 'frameDark', 'interiorWarm', 'woodSoffit', 'deck',
-  'garageDoor', 'doorDark', 'paver', 'sidewalk', 'asphalt', 'curb', 'grass', 'soil', 'leafA', 'leafB', 'leafC', 'bark', 'planter',
+  'garageDoor', 'doorDark', 'doorIn', 'doorIn2', 'doorInMetal', 'doorInGlass', 'paver', 'sidewalk', 'asphalt', 'curb', 'grass', 'soil', 'leafA', 'leafB', 'leafC', 'bark', 'planter',
   'greenRoof', 'fabric', 'metal'];
 
 const DEFAULT_LEVELS = [
@@ -268,7 +268,7 @@ function createFallbackMaterials() {
     glassRail: new THREE.MeshPhysicalMaterial({ color: '#cfdcd6', roughness: 0.05, transparent: true, opacity: 0.25 }),
     frameDark: std('#202326', 0.35, { metalness: 0.6 }),
     interiorWarm: std('#f3d9a8', 0.9, { emissive: new THREE.Color('#ffb766'), emissiveIntensity: 1.2 }),
-    woodSoffit: std('#9a6a42', 0.7), deck: std('#8a5a3b', 0.75), garageDoor: std('#2b2e31', 0.5), doorDark: std('#2b2e31', 0.5),
+    woodSoffit: std('#9a6a42', 0.7), deck: std('#8a5a3b', 0.75), garageDoor: std('#2b2e31', 0.5), doorDark: std('#2b2e31', 0.5), doorIn: std('#3c4147', 0.5), doorIn2: std('#494f56', 0.5), doorInMetal: std('#9b9ea2', 0.35), doorInGlass: std('#c4d3dd', 0.25),
     paver: std('#b9b8b3', 0.9), sidewalk: std('#cfcdc6', 0.9), asphalt: std('#5d6064', 0.95), curb: std('#bdbbb5', 0.85),
     grass: std('#5f7f3a', 1), soil: std('#4a3a2a', 1), leafA: std('#4f7a32', 0.8), leafB: std('#3f6a2a', 0.8), leafC: std('#6a8a3a', 0.8),
     bark: std('#5a4a3c', 0.95), planter: std('#2f3236', 0.6), greenRoof: std('#6d7f3c', 1), fabric: std('#e8e2d4', 0.95), metal: std('#2a2c2e', 0.4, { metalness: 0.8 }),
